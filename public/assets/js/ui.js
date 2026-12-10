@@ -82,6 +82,7 @@ export function img(src, alt, { w = 800, h = 600, lazy = true, cls = '' } = {}) 
 }
 
 export function courseCard(c) {
+  const comingSoon = c.is_active === false;
   const tutors = c.tutors?.map((t) => t.full_name).filter(Boolean) || (c.tutor?.full_name ? [c.tutor.full_name] : []);
   const tutor = tutors.join(', ');
   const modules = Array.isArray(c.modules) ? c.modules.filter((module) => module.is_published !== false) : [];
@@ -89,12 +90,13 @@ export function courseCard(c) {
   return `<article class="card course-card" data-reveal>
     <a class="card-media" href="course.html?id=${esc(c.slug)}" tabindex="-1" aria-hidden="true">${img(c.image_url, c.title, { w: 800, h: 600 })}<span class="chip chip-float">${esc(c.category || 'Course')}</span></a>
     <div class="card-body">
+      ${comingSoon ? '<span class="badge warn">Coming Soon</span>' : ''}
       <h3 class="card-title"><a href="course.html?id=${esc(c.slug)}">${esc(c.title)}</a></h3>
       <p class="card-text">${esc(about.slice(0, 170))}${about.length > 170 ? '…' : ''}</p>
       ${modules.length ? `<details class="course-card-outline"><summary>Curriculum · ${modules.length} module${modules.length === 1 ? '' : 's'}</summary><ol>${modules.map((module) => `<li><strong>${esc(module.title)}</strong>${module.summary ? ` — ${esc(module.summary)}` : ''}</li>`).join('')}</ol><a href="course.html?id=${esc(c.slug)}#curriculum">View full curriculum</a></details>` : ''}
       <ul class="meta-row"><li>${icon('clock', '', 16)}${esc(c.duration)}</li>${tutor ? `<li>${icon('user', '', 16)}${esc(tutor)}</li>` : ''}</ul>
       <div class="card-foot"><strong class="price">${money(c.price, c.currency)}</strong>
-        <div class="btn-row"><a class="btn btn-outline btn-sm" href="course.html?id=${esc(c.slug)}">View course</a><a class="btn btn-lime btn-sm" href="course.html?id=${esc(c.slug)}&enroll=1">Enrol</a></div></div>
+        <div class="btn-row"><a class="btn btn-outline btn-sm" href="course.html?id=${esc(c.slug)}">View course</a>${comingSoon ? '<button class="btn btn-lime btn-sm" type="button" disabled aria-disabled="true">Coming Soon</button>' : `<a class="btn btn-lime btn-sm" href="course.html?id=${esc(c.slug)}&enroll=1">Enrol</a>`}</div></div>
     </div></article>`;
 }
 export function socialLinks(s = {}) {

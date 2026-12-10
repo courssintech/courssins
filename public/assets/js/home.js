@@ -47,8 +47,10 @@ if (m.text) $('memberText').textContent = m.text;
 refresh();
 
 const [courses, tutors, posts, testimonials, homepageVideos] = await Promise.all([getCourses(), getTutors(), getPosts(3), getTestimonials(), getHomepageVideos()]);
-const featured = courses.filter((c) => c.featured).slice(0, 6);
-$('homeCourses').innerHTML = (featured.length ? featured : courses.slice(0, 6)).map(courseCard).join('') || empty('Courses coming soon', 'New programmes are being added.');
+const comingSoonCourses = courses.filter((c) => c.is_active === false);
+const featuredCourses = courses.filter((c) => c.featured && c.is_active !== false);
+const homeCourses = [...comingSoonCourses, ...featuredCourses].slice(0, 6);
+$('homeCourses').innerHTML = (homeCourses.length ? homeCourses : courses.slice(0, 6)).map(courseCard).join('') || empty('Courses coming soon', 'New programmes are being added.');
 $('homeTutors').innerHTML = tutors.map(tutorCard).join('') || empty('Tutors coming soon', 'Tutor profiles will appear here.');
 $('homePosts').innerHTML = posts.map(postCard).join('') || empty('No articles yet', 'Check back soon for new articles.');
 const visibleHomepageVideos = arr(homepageVideos).map((item) => ({ ...item, embed: videoEmbed(item.video_url, item.title) })).filter((item) => item.embed);

@@ -83,11 +83,12 @@ else {
   const uniquePreviewVideos = [...new Map(previewVideos.filter((video) => video.url).map((video) => [video.url, video])).values()];
   const selectedPreviewVideo = uniquePreviewVideos.length ? uniquePreviewVideos[Math.floor(Math.random() * uniquePreviewVideos.length)] : null;
   const avg = reviews.length ? (reviews.reduce((n, r) => n + r.rating, 0) / reviews.length).toFixed(1) : null;
+  const comingSoon = c.is_active === false && !enrolled;
   const stars = (n) => `<span class="stars" aria-label="${n} out of 5">${Array.from({ length: 5 }, (_, i) => icon('star', '', 16).replace('fill="none"', i < n ? 'fill="currentColor"' : 'fill="none"')).join('')}</span>`;
   root.innerHTML = `
   <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Home</a><span>/</span><a href="courses.html">Courses</a><span>/</span><span>${esc(c.title)}</span></nav>
   <div class="detail-grid" style="margin-top:24px"><div>
-    <span class="chip">${esc(c.category)}</span><h1 style="font-size:clamp(2.2rem,5vw,3.6rem);margin:14px 0 16px">${esc(c.title)}</h1>
+    <span class="chip">${esc(c.category)}</span>${comingSoon ? '<span class="badge warn" style="margin-left:8px">Coming Soon</span>' : ''}<h1 style="font-size:clamp(2.2rem,5vw,3.6rem);margin:14px 0 16px">${esc(c.title)}</h1>
     <p class="lead">${esc(c.short_description)}</p>
     <div class="course-showcase" style="margin-top:28px">${selectedPreviewVideo ? `<div class="course-intro-video"><span class="chip">Course preview</span>${courseVideo(selectedPreviewVideo.url, selectedPreviewVideo.title)}</div>` : ''}${c.image_url ? `<div class="cover">${img(c.image_url, `${c.title} course cover`, { lazy: false })}</div>` : ''}</div>
     <section class="block"><h2>About this course</h2><p class="lead" style="max-width:none">${esc(c.description || c.short_description || '')}</p></section>
@@ -104,7 +105,7 @@ else {
       <div id="reviewBox"></div></section>
   </div>
   <aside class="aside-card"><strong class="price">${money(c.price, c.currency)}</strong>
-    <button class="btn btn-lime btn-lg btn-block" id="enrollBtn" type="button">${enrolled ? startLocked ? 'View course outline' : 'Continue learning' : 'Enrol now'}</button>
+    <button class="btn ${comingSoon ? 'btn-outline' : 'btn-lime'} btn-lg btn-block" id="enrollBtn" type="button" ${comingSoon ? 'disabled aria-disabled="true"' : ''}>${comingSoon ? 'Coming Soon' : enrolled ? startLocked ? 'View course outline' : 'Continue learning' : 'Enrol now'}</button>
     <ul class="facts"><li>${icon('clock')}<span>${esc(c.duration)}</span></li><li>${icon('laptop')}<span>Online, on any device</span></li>${mods.length ? `<li>${icon('book')}<span>${mods.length} module${mods.length === 1 ? '' : 's'}</span></li>` : ''}<li>${icon('award')}<span>Verified certificate</span></li></ul>
     ${tutors.map((t) => `<a class="tutor-mini" href="tutor.html?id=${esc(t.slug)}">${img(t.image_url, t.full_name, { w: 56, h: 56 })}<div><strong>${esc(t.full_name)}</strong><br><span class="muted" style="font-size:.9rem">${esc(t.specialization || 'Tutor')}</span></div></a>`).join('')}
   </aside></div>`;
@@ -112,6 +113,7 @@ else {
 
   const btn = document.getElementById('enrollBtn');
   async function enrol() {
+    if (c.is_active === false && !enrolled) return;
     if (enrolled && startLocked) { document.getElementById('curriculum')?.scrollIntoView({ behavior: 'smooth' }); return; }
     if (enrolled && firstLesson) { location.assign(`learn.html?lesson=${firstLesson.id}`); return; }
     if (!configured) return modal({ title: 'Enrolment is not live yet', body: '<p>This site is still running on sample content. Connect Supabase (see README) to switch on accounts and enrolment.</p>', actions: '<a class="btn btn-dark" href="contact.html">Contact us</a>' });

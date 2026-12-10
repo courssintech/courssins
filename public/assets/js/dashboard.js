@@ -41,10 +41,6 @@ if (!configured) {
   $('profileAvatar').innerHTML = /^https:\/\//i.test(me.avatar_url || '')
     ? `<img src="${esc(me.avatar_url)}" alt="">`
     : icon('user', '', 18);
-  const liveStatus = document.createElement('span'); liveStatus.className = 'dashboard-live is-connecting'; liveStatus.setAttribute('role', 'status'); liveStatus.innerHTML = '<i></i><span>Connecting</span><time></time>'; $('whoami').insertAdjacentElement('afterend', liveStatus);
-  const setLiveStatus = (state, label) => { liveStatus.className = `dashboard-live ${state}`; liveStatus.querySelector('span').textContent = label; };
-  const updateLiveClock = () => { liveStatus.querySelector('time').textContent = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date()); };
-  updateLiveClock(); setInterval(updateLiveClock, 30000);
   const cfg = (await getSetting('certificate')) || {};
   const S = { enrolls: null, prog: {}, lessons: {}, done: null, certCourses: [], certs: null };
   let notificationFilter = 'all';
@@ -52,7 +48,7 @@ if (!configured) {
   document.body.insertAdjacentHTML('beforeend', `<button class="ai-fab" id="studentAiLauncher" type="button" data-open-ai aria-label="Ask AI" aria-expanded="false" aria-controls="studentAiDock"><span class="ai-fab-icon" aria-hidden="true">${icon('sparkle', '', 23)}</span><span class="ai-fab-label">Ask AI</span></button>
     <section class="ai-chat-dock" id="studentAiDock" role="dialog" aria-modal="false" aria-labelledby="studentAiDockTitle" aria-describedby="studentAiDockDescription" hidden>
       <header class="ai-chat-dock-head"><div class="ai-chat-dock-brand"><span class="ai-chat-dock-mark" aria-hidden="true">${icon('sparkle', '', 18)}</span><div><h2 id="studentAiDockTitle">Courssins AI</h2><p id="studentAiDockDescription">Learning support, whenever you need it</p></div></div><button class="ai-chat-close" id="studentAiDockClose" type="button" aria-label="Close AI chat">×</button></header>
-      <p class="ai-chat-dock-notice">AI can make mistakes. Use it to learn concepts; tutors remain the source for course decisions and grades.</p>
+      <p class="ai-chat-dock-notice">AI can make mistakes.</p>
       <div class="ai-transcript ai-chat-dock-transcript" id="studentAiDockTranscript" aria-live="polite"></div>
       <form id="studentAiDockForm" class="ai-compose ai-chat-dock-compose"><label class="sr-only" for="studentAiDockInput">Ask the learning assistant</label><textarea class="input" id="studentAiDockInput" maxlength="6000" rows="2" placeholder="Ask a learning question…" required></textarea><button class="btn btn-lime" type="submit">${icon('arrow-right', '', 16)} Ask</button></form>
       <p class="ai-chat-dock-foot">8 requests per account each day</p>
@@ -138,7 +134,7 @@ if (!configured) {
     },
     async ai() {
       const transcript = aiConversation.map((turn) => `<article class="ai-turn ${turn.role}"><strong>${turn.role === 'user' ? 'You' : 'Courssins AI'}</strong><p>${esc(turn.text)}</p></article>`).join('');
-      return `<section class="panel ai-assistant"><div class="ai-assistant-head"><span class="dashboard-action-icon">${icon('sparkle', '', 20)}</span><div><span class="dashboard-kicker">Learning support</span><h2>AI learning assistant</h2><p class="muted">Ask for an explanation, an example, programming help, or a hint to get unstuck.</p></div></div><div class="ai-notice">AI responses can make mistakes. Use this assistant to learn concepts; tutors remain the source for course decisions and grades.</div><div class="ai-transcript" id="aiTranscript" aria-live="polite">${transcript || '<div class="ai-empty"><strong>What are you learning today?</strong><p>Try “Explain network ports with a simple example” or “Give me a hint for planning my project.”</p></div>'}</div><form id="studentAiForm" class="ai-compose"><label class="sr-only" for="studentAiInput">Ask the learning assistant</label><textarea class="input" id="studentAiInput" maxlength="6000" rows="3" placeholder="Ask a learning question…" required></textarea><button class="btn btn-lime" type="submit">${icon('arrow-right', '', 16)} Ask</button></form><p class="hint">Free access is limited to 8 requests per account per day and 32 across the platform.</p></section>`;
+      return `<section class="panel ai-assistant"><div class="ai-assistant-head"><span class="dashboard-action-icon">${icon('sparkle', '', 20)}</span><div><span class="dashboard-kicker">Learning support</span><h2>AI learning assistant</h2><p class="muted">Ask for an explanation, an example, programming help, or a hint to get unstuck.</p></div></div><div class="ai-notice">AI responses can make mistakes.</div><div class="ai-transcript" id="aiTranscript" aria-live="polite">${transcript || '<div class="ai-empty"><strong>What are you learning today?</strong><p>Try “Explain network ports with a simple example” or “Give me a hint for planning my project.”</p></div>'}</div><form id="studentAiForm" class="ai-compose"><label class="sr-only" for="studentAiInput">Ask the learning assistant</label><textarea class="input" id="studentAiInput" maxlength="6000" rows="3" placeholder="Ask a learning question…" required></textarea><button class="btn btn-lime" type="submit">${icon('arrow-right', '', 16)} Ask</button></form></section>`;
     },
     async community() {
       const { data, error } = await supabase.from('community_groups').select('id,title,description,category,platform,invite_url,image_url,course_id,sort_order,course:courses(title)').eq('is_active',true).order('sort_order').order('title');
@@ -401,9 +397,7 @@ if (!configured) {
       const button = e.target.querySelector('button[type="submit"]'); setBusy(button, true, 'Thinking');
       try {
         const history = aiConversation.slice(-6).map((turn) => `${turn.role === 'user' ? 'Learner' : 'Assistant'}: ${turn.text}`).join('\n');
-        const courses = await active();
-        const progressContext = courses.map((course) => `${course.course.title}: ${S.prog[course.course_id]?.percent || 0}% course progress`).join('\n');
-        const context = `My current Courssins learning progress:\n${progressContext}\n\nConversation:\n${history}`.slice(-5500);
+        const context = history.slice(-1200);
         const response = await requestGroqAi({ action: 'student_chat', input, context });
         aiConversation.push({ role: 'user', text: input }, { role: 'assistant', text: String(response.result.answer || '').slice(0, 6000) });
         if (aiConversation.length > 12) aiConversation.splice(0, aiConversation.length - 12);
