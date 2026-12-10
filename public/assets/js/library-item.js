@@ -56,9 +56,9 @@ else {
       if (!CONFIG.PAYMENT_INIT_URL) { setBusy(event.currentTarget, false); return toast(`Payment is not configured. Reference: ${data.reference}`, 'err'); }
       try {
         const response = await fetch(CONFIG.PAYMENT_INIT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ reference: data.reference, callback_url: location.href }) });
-        const result = await response.json(); if (!response.ok || !result.authorization_url) throw new Error(result.error || 'Payment could not start');
+        const result = await response.json(); if (!response.ok || !result.authorization_url) throw new Error('Payment could not start');
         location.assign(result.authorization_url);
-      } catch (paymentError) { setBusy(event.currentTarget, false); toast(paymentError.message || 'Payment could not start.', 'err'); }
+      } catch { setBusy(event.currentTarget, false); toast('Payment could not start. Please try again later.', 'err'); }
     });
   }
 }

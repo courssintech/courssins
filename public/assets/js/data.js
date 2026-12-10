@@ -1,10 +1,10 @@
 /* Sample content used (a) as the seed for Supabase and (b) as a fallback when Supabase is not configured yet.
    Once Supabase is connected, the live database is the source of truth. Replace all sample names, bios and prices with your real details. */
 
+import { legalPolicyPages } from './legal-policies.js';
+
 const tutorImg = (s) => `assets/images/tutors/${s}.svg`;
 const courseImg = (s) => `assets/images/courses/${s}.svg`;
-const SOC = { linkedin: 'https://www.linkedin.com/', x: 'https://x.com/', instagram: 'https://www.instagram.com/' };
-
 export const tutors = [
   { slug: 'adaeze-okafor', full_name: 'Adaeze Okafor', title: 'Lead Instructor, Design', specialization: 'Graphic Design and UI/UX',
     bio: 'Adaeze teaches visual design as a working discipline: briefs, constraints, feedback and delivery. Her classes are built around real client-style projects so learners leave with finished portfolio pieces.',
@@ -41,24 +41,28 @@ export const tutors = [
     experience: 'Eleven years in community education, counselling support and child welfare programmes.',
     qualifications: ['B.Ed. Guidance and Counselling', 'Safeguarding training facilitator'],
     expertise: ['Wellbeing awareness', 'Safeguarding', 'Parent education', 'Community outreach'] },
-].map((t) => ({ ...t, image_url: tutorImg(t.slug), socials: SOC, email: '', published: true }));
+].map((t) => ({ ...t, image_url: tutorImg(t.slug), published: true }));
 
-const ASSESS = 'Assessment combines weekly assignments and a final examination. To be eligible for a certificate you complete every lesson, submit every assignment and pass each examination (pass mark 50%).';
+const ASSESS = 'Assessment combines assignments, projects and examinations. Certificate eligibility requires completing every lesson, receiving grades for required non-project assignments and passing each published examination. Projects are optional for certificate eligibility but count toward GPA; unsubmitted or ungraded projects count as zero.';
 const CERT = 'On completion you receive a Courssins Technology Institute certificate with a unique number that anyone can check on our public verification page.';
 const FAQ = [
   { q: 'Do I need prior experience?', a: 'No. Every programme starts from the basics unless the requirements say otherwise.' },
   { q: 'How do I pay and get access?', a: 'Enrol on this page, then complete payment. Lessons unlock only after your payment has been verified.' },
   { q: 'Can I study on my phone?', a: 'Yes. The learning platform works on phones, tablets and laptops.' },
-  { q: 'How do I get my certificate?', a: 'Finish all lessons, assignments and examinations. Your certificate then appears in your dashboard.' },
+  { q: 'How do I get my certificate?', a: 'Complete every lesson and required non-project assignment, and pass all published examinations including the final assessment. Projects are not required for certificate eligibility, but instructor-graded project scores contribute to your certificate GPA.' },
 ];
 const M = (arr) => arr.map(([title, topics], i) => {
   const t = topics.split(';').map((s) => s.trim());
   return { position: i + 1, title, topics: t, summary: 'Covers ' + t.map((s) => s.toLowerCase()).join(', ') + '.' };
 });
-const C = (slug, title, category, icon, short, description, duration, price, tutor, featured, modules, outcomes, requirements, order) => ({
-  slug, title, category, icon, short_description: short, description, duration, price, currency: 'NGN', tutor_slug: tutor, featured, sort_order: order,
-  image_url: courseImg(slug), modules: M(modules), outcomes, requirements, faqs: FAQ, assessment_info: ASSESS, certificate_info: CERT, published: true,
-});
+const C = (slug, title, category, icon, short, description, duration, price, tutor, featured, modules, outcomes, requirements, order) => {
+  // Curriculum is intentionally empty: tutors create modules and lessons from scratch in their dashboard.
+  const curriculum = [];
+  return {
+    slug, title, category, icon, short_description: short, description, duration, price, currency: 'NGN', tutor_slug: tutor, featured, sort_order: order,
+    image_url: courseImg(slug), modules: curriculum, outcomes, requirements, faqs: FAQ, assessment_info: ASSESS, certificate_info: CERT, published: true,
+  };
+};
 
 export const courses = [
   C('graphic-design', 'Graphic Design', 'Design', 'design', 'Learn layout, colour, typography and brand identity by producing real design briefs.',
@@ -297,7 +301,7 @@ export const pages = [
     </section>` },
   { slug: 'privacy-policy', title: 'Privacy Policy', meta_description: 'How Courssin Tech Institute collects and uses personal information.', published: true, css: '',
     html: `<section class="prose">
-      <p><strong>Last Updated:</strong> October 7, 2026</p>
+      <p><strong>Last Updated:</strong> December 7, 2026</p>
       <p><strong>Courssin Tech Institute</strong> ("Courssin", "we", "us", or "our") respects your privacy and is committed to protecting the personal information of our students, tutors, visitors, and other users.</p>
       <p>This Privacy Policy explains how we collect, use, store, protect, and disclose information when you visit or use the Courssin Tech Institute website, learning platform, courses, and related services.</p>
       <p>By using our website or services, you acknowledge the practices described in this Privacy Policy.</p>
@@ -327,6 +331,9 @@ export const pages = [
       <p>Cookies may be used to:</p>
       <ul><li>Keep users signed in.</li><li>Remember preferences.</li><li>Maintain secure sessions.</li><li>Understand website usage.</li><li>Improve website performance.</li><li>Help us identify technical problems.</li></ul>
       <p>You can configure your browser to refuse or delete cookies. However, disabling certain cookies may prevent some features of the website from functioning correctly.</p>
+      <h3>Advertising Preferences</h3>
+      <p>Courssins campaigns are contextual and non-personalized. If you allow optional campaign categories, we remember your selected categories and any individual campaigns you hide. For signed-in users, these choices are stored with the account; for visitors who are signed out, they are stored in the browser. These preferences can be changed at any time using the Ad preferences link. Rejecting advertisements does not affect access to courses or essential platform features.</p>
+      <p>These campaigns do not use cross-site browsing or behavioral targeting. We do not currently offer personalized advertisements.</p>
       <h2>4. How We Use Your Information</h2>
       <p>We may use personal information to:</p>
       <ul><li>Create and manage your account.</li><li>Provide access to courses and learning materials.</li><li>Track course progress.</li><li>Process enrollments and payments.</li><li>Issue certificates.</li><li>Communicate with students and tutors.</li><li>Respond to questions and support requests.</li><li>Send account-related emails.</li><li>Send important service notifications.</li><li>Improve our courses and platform.</li><li>Detect and prevent fraud or unauthorized activity.</li><li>Protect the security of our users and systems.</li><li>Maintain and troubleshoot our website.</li><li>Comply with applicable legal obligations.</li></ul>
@@ -408,4 +415,5 @@ export const pages = [
       <hr>
       <p><strong>By using the Courssin Tech Institute website and services, you acknowledge that you have read and understood this Privacy Policy.</strong></p>
     </section>` },
+  ...legalPolicyPages,
 ];

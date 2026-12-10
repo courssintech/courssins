@@ -1,5 +1,5 @@
-import { getSettings, getCourses, getTutors, getPosts, getTestimonials } from './api.js';
-import { courseCard, tutorCard, postCard, esc, icon, empty, arr } from './ui.js';
+import { getSettings, getCourses, getTutors, getPosts, getTestimonials, getHomepageVideos } from './api.js';
+import { courseCard, tutorCard, postCard, esc, icon, empty, arr, videoEmbed } from './ui.js';
 import { refresh } from './fx.js';
 import { carousel } from './fx.js';
 
@@ -46,25 +46,31 @@ if (m.title) $('memberTitle').textContent = m.title;
 if (m.text) $('memberText').textContent = m.text;
 refresh();
 
-const [courses, tutors, posts, testimonials] = await Promise.all([getCourses(), getTutors(), getPosts(3), getTestimonials()]);
+const [courses, tutors, posts, testimonials, homepageVideos] = await Promise.all([getCourses(), getTutors(), getPosts(3), getTestimonials(), getHomepageVideos()]);
 const featured = courses.filter((c) => c.featured).slice(0, 6);
 $('homeCourses').innerHTML = (featured.length ? featured : courses.slice(0, 6)).map(courseCard).join('') || empty('Courses coming soon', 'New programmes are being added.');
 $('homeTutors').innerHTML = tutors.map(tutorCard).join('') || empty('Tutors coming soon', 'Tutor profiles will appear here.');
 $('homePosts').innerHTML = posts.map(postCard).join('') || empty('No articles yet', 'Check back soon for new articles.');
+const visibleHomepageVideos = arr(homepageVideos).map((item) => ({ ...item, embed: videoEmbed(item.video_url, item.title) })).filter((item) => item.embed);
+const homepageVideoSection = document.querySelector('[data-home-section="videos"]');
+if (visibleHomepageVideos.length) {
+  homepageVideoSection.hidden = false;
+  $('homepageVideos').innerHTML = visibleHomepageVideos.map((item) => `<article class="card home-video-card" data-reveal><div class="home-video-media">${item.embed}</div><div class="card-body"><h3 class="card-title">${esc(item.title)}</h3></div></article>`).join('');
+}
 const testimonialSection = $('homeTestimonials');
 if (testimonials.length) {
   testimonialSection.hidden = false;
   $('testimonialGrid').innerHTML = testimonials.map((item) => `<article class="review" data-reveal>${item.image_url ? `<img src="${esc(item.image_url)}" alt="" width="56" height="56" style="width:56px;height:56px;object-fit:cover;border-radius:50%">` : ''}<blockquote style="margin-top:12px">${esc(item.quote)}</blockquote><p class="muted" style="margin-top:12px;font-size:.9rem"><strong>${esc(item.name)}</strong>${item.programme ? ` · ${esc(item.programme)}` : ''}</p></article>`).join('');
 }
-const defaultSections = ['stats', 'talent', 'why', 'courses', 'tutors', 'testimonials', 'blog', 'membership'];
+const defaultSections = ['stats', 'talent', 'why', 'courses', 'videos', 'tutors', 'testimonials', 'blog', 'membership'];
 const sectionSettings = new Map((Array.isArray(S.home_sections) ? S.home_sections : []).map((section) => [section.key, section]));
 const sectionNodes = [...document.querySelectorAll('[data-home-section]')];
 sectionNodes.forEach((node) => {
   const setting = sectionSettings.get(node.dataset.homeSection);
-  if (setting) node.hidden = setting.visible === false || (node.dataset.homeSection === 'testimonials' && !testimonials.length);
+  if (setting) node.hidden = setting.visible === false || (node.dataset.homeSection === 'testimonials' && !testimonials.length) || (node.dataset.homeSection === 'videos' && !visibleHomepageVideos.length);
 });
 sectionNodes.sort((a, b) => {
-  const index = (node) => sectionSettings.get(node.dataset.homeSection)?.order ?? defaultSections.indexOf(node.dataset.homeSection);
+  const index = (node) => sectionSettings.get(node.dataset.homeSection)?.order ?? Math.max(0, defaultSections.indexOf(node.dataset.homeSection));
   return index(a) - index(b);
 });
 document.querySelector('.hero')?.after(...sectionNodes);

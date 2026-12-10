@@ -23,7 +23,7 @@ async function verify(n) {
   const ok = c.status === 'valid';
   out.innerHTML = `<div class="verify-result"><span class="badge ${ok ? 'ok' : 'err'}">${ok ? 'Valid certificate' : 'This certificate has been revoked'}</span>
   <h2 style="margin:14px 0 4px">${esc(c.student_name)}</h2><p class="lead" style="max-width:none">completed <strong style="color:var(--ink)">${esc(c.course_title)}</strong> at Courssins Technology Institute.</p>${certificateSettings.signature_url ? `<div style="margin:18px 0"><img src="${esc(certificateSettings.signature_url)}" alt="Signature of ${esc(certificateSettings.signatory_name || 'Director of Studies')}" style="max-width:220px;max-height:70px;object-fit:contain"><p class="muted">${esc(certificateSettings.signatory_name || 'Abdulmannan Sulayman')} · ${esc(certificateSettings.signatory || 'Director of Studies')}</p></div>` : ''}
-  <ul class="facts"><li>${icon('award')}<span>Certificate number: <strong>${esc(c.certificate_number)}</strong></span></li><li>${icon('calendar')}<span>Completed ${fmtDate(c.completed_at)}</span></li><li>${icon('clock')}<span>Issued ${fmtDate(c.issued_at)}</span></li></ul></div>`;
+  <ul class="facts"><li>${icon('award')}<span>Certificate number: <strong>${esc(c.certificate_number)}</strong></span></li><li>${icon('award')}<span>GPA: <strong>${c.gpa == null ? 'pending' : Number(c.gpa).toFixed(1)}</strong></span></li>${c.award_title ? `<li>${icon('award')}<span>${esc(c.award_title)}</span></li>` : ''}<li>${icon('calendar')}<span>Completed ${fmtDate(c.completed_at)}</span></li><li>${icon('clock')}<span>Issued ${fmtDate(c.issued_at)}</span></li></ul></div>`;
 }
 f.addEventListener('submit', (e) => { e.preventDefault(); verify(f.n.value); });
 if (qs('n')) { f.n.value = qs('n'); verify(qs('n')); }

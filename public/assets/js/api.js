@@ -21,7 +21,7 @@ export const getSettings = async () => {
   (rows || []).forEach((r) => { if (r.value && (Array.isArray(r.value) ? r.value.length : Object.keys(r.value).length)) out[r.key] = r.value; });
   return out;
 };
-const TUTOR_SEL = 'id,slug,full_name,image_url,specialization';
+const TUTOR_SEL = 'id,slug,full_name,title,specialization,bio,experience,qualifications,expertise,image_url,published,sort_order';
 async function withTutors(s, courses) {
   if (!courses.length) return courses;
   const { data, error } = await s.from('course_tutors').select(`course_id,tutor:tutors(${TUTOR_SEL})`).in('course_id', courses.map((c) => c.id));
@@ -39,9 +39,10 @@ async function withTutors(s, courses) {
   });
 }
 export const getCourses = () => run(async (s) => {
-  const { data, error } = await s.from('courses').select('*').eq('published', true).order('sort_order');
+  const { data, error } = await s.from('courses').select('*, modules:course_modules(position,title,summary,topics,is_published)').eq('published', true).order('sort_order');
   if (error) throw error;
-  return { data: await withTutors(s, data || []), error: null };
+  const courses = await withTutors(s, data || []);
+  return { data: courses.map((course) => ({ ...course, modules: (course.modules || []).filter((module) => module.is_published !== false).sort((a, b) => a.position - b.position) })), error: null };
 }, D.courses.map(sampleCourse));
 export async function getCourse(slug) {
   const c = await run(async (s) => {
@@ -54,11 +55,23 @@ export async function getCourse(slug) {
   if (c) c.modules = (c.modules || []).sort((a, b) => a.position - b.position);
   return c;
 }
-export const getTutors = () => run((s) => s.from('tutors').select('*').eq('published', true).order('sort_order'), D.tutors);
+export const getTutors = () => run((s) => s.from('tutors').select(TUTOR_SEL).eq('published', true).order('sort_order'), D.tutors);
 export async function getTutor(slug) {
-  const t = await run((s) => s.from('tutors').select('*').eq('slug', slug).eq('published', true).maybeSingle(), undefined);
+  const t = await run((s) => s.from('tutors').select(TUTOR_SEL).eq('slug', slug).eq('published', true).maybeSingle(), undefined);
   return t === undefined ? D.tutors.find((x) => x.slug === slug) || null : t;
 }
+export const getHomepageVideos = async () => {
+  const videos = await run((s) => s.from('homepage_videos').select('id,title,video_url,media_path,position').eq('published', true).order('position'), []);
+  return Promise.all(videos.map(async (video) => {
+    if (!video.media_path) return video;
+    const { data, error } = await supabase.storage.from('homepage-videos').createSignedUrl(video.media_path, 3600);
+    if (error || !data?.signedUrl) {
+      console.warn('[courssins] Published homepage video unavailable:', error?.code || 'signing_failed');
+      return { ...video, video_url: '' };
+    }
+    return { ...video, video_url: data.signedUrl };
+  }));
+};
 export const getPosts = (limit) => run((s) => { let q = s.from('blog_posts').select('id,slug,title,excerpt,category,author,image_url,published_at').eq('published', true).lte('published_at', new Date().toISOString()).order('published_at', { ascending: false }); if (limit) q = q.limit(limit); return q; },
   [...D.posts].sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, limit || 99));
 export async function getPost(slug) {

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Event manager | Courssins Technology Institute</title>
+  <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0c0d0b">
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap">
+  <link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/responsive.css">
+<link rel="stylesheet" href="assets/css/premium.css">
+</head>
+<body class="event-manager-page">
+  <main class="container event-manager-shell">
+    <header class="event-manager-top"><a class="logo" href="index.html"><img src="assets/images/logo-mark.svg" width="38" height="38" alt=""><span class="logo-text">Courssins</span></a><div><span id="eventManagerIdentity" class="muted"></span><button class="btn btn-outline btn-sm" id="eventManagerSignOut" type="button">Log out</button></div></header>
+    <section class="dashboard-welcome"><div><span class="eyebrow">Event operations</span><h1>Ticket verification</h1><p>Work with events assigned to your account.</p></div><span class="dashboard-overview-mark" aria-hidden="true">✓</span></section>
+    <div id="eventManagerMessage" class="alert info" role="status">Loading your assigned events…</div>
+    <section class="kpis event-manager-stats" id="eventManagerStats" aria-label="Event attendance summary" hidden></section>
+    <div class="event-manager-grid"><section class="panel"><div class="dashboard-section-head"><div><span class="dashboard-kicker">Assigned events</span><h2>Select an event</h2></div></div><div id="assignedEvents" class="list"></div></section>
+      <section class="panel"><span class="dashboard-kicker">Secure check-in</span><h2>Scan or enter ticket code</h2><form id="ticketCheckinForm"><div class="field"><label for="assignedEventSelect">Event</label><select id="assignedEventSelect" class="input" required><option value="">Choose an assigned event</option></select></div><div class="field"><label for="ticketCodeInput">Ticket code</label><input id="ticketCodeInput" name="code" class="input" autocomplete="off" autocapitalize="characters" maxlength="40" placeholder="CTI-EVT-…" required></div><div class="btn-row"><button class="btn btn-lime" type="submit">Verify and check in</button><button class="btn btn-outline" id="startTicketScan" type="button">Scan QR code</button></div></form><video id="ticketCamera" playsinline muted hidden></video><div id="ticketCheckinResult" aria-live="polite"></div></section></div>
+    <section class="panel event-roster-panel"><div class="dashboard-section-head"><div><span class="dashboard-kicker">Attendance</span><h2>Event ticket roster</h2><p class="muted">Select an event to view its registrants and check-in status.</p></div><button class="btn btn-outline btn-sm" id="refreshRoster" type="button">Refresh roster</button></div><div id="ticketRoster" class="table-wrap"><p class="muted">No event selected.</p></div></section>
+  </main>
+  <script type="module" src="assets/js/event-manager.js"></script>
+</body>
+</html>

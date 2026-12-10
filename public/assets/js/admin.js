@@ -1,8 +1,8 @@
-﻿import { supabase, configured, requireAuth, signOut } from './supabase.js';
+import { supabase, configured, requireAuth, signOut } from './supabase.js';
 import { getSettings } from './api.js';
-import { esc, safeLink, money, fmtDate, icon, modal, toast, setBusy, empty, slugify, sanitizeHTML, sanitizeCSS, arr } from './ui.js';
-import { joinGroupPresence, loadGroupMembers, renderGroupMembers, renderTypingIndicator } from './group-presence.js';
-import { mountMessaging, mountNotificationBell } from './messaging.js';
+import { esc, safeLink, money, fmtDate, icon, modal, toast, setBusy, empty, slugify, sanitizeHTML, sanitizeCSS, arr, videoEmbed } from './ui.js';
+import { mountNotificationBell } from './messaging.js';
+import { requestGroqAi } from './ai.js';
 
 const $ = (id) => document.getElementById(id);
 const ICONS = ['design', 'code', 'server', 'stack', 'ux', 'assist', 'pm', 'data', 'shield', 'heart', 'care'];
@@ -16,11 +16,11 @@ const E = {
     fields: [{ k: 'full_name', l: 'Full name', req: 1 }, { k: 'interest', l: 'Programme of interest' }] },
   users: { g: 'People', min: SU, t: 'Users', table: 'profiles', ic: 'users', order: ['created_at', false], create: false, del: false,
     cols: [['full_name', 'Name'], ['email', 'Email'], ['role', 'Role'], ['is_active', 'Active'], ['created_at', 'Joined']],
-    fields: [{ k: 'full_name', l: 'Full name', ro: 1 }, { k: 'email', l: 'Email', ro: 1 }, { k: 'phone', l: 'Phone' }, { k: 'address', l: 'Address' }, { k: 'avatar_url', l: 'Profile photo', type: 'image' }, { k: 'role', l: 'Role', type: 'select', opts: ['student', 'tutor', 'admin', 'super_admin'], req: 1, help: 'Tutors can manage content for courses assigned to them. Admins manage most content. Super admins also manage pages, settings and roles.' }] },
+    fields: [{ k: 'full_name', l: 'Full name', ro: 1 }, { k: 'email', l: 'Email', ro: 1 }, { k: 'phone', l: 'Phone' }, { k: 'address', l: 'Address' }, { k: 'avatar_url', l: 'Profile photo', type: 'image' }, { k: 'role', l: 'Role', type: 'select', opts: ['student', 'tutor', 'event_manager', 'admin', 'super_admin'], req: 1, help: 'Event managers can only verify tickets for events assigned by an administrator.' }] },
   tutors: { g: 'People', min: A, t: 'Tutors', table: 'tutors', ic: 'user', order: ['sort_order', true], slugFrom: 'full_name',
     cols: [['full_name', 'Name'], ['specialization', 'Specialisation'], ['published', 'Published', boolCol]],
     fields: [{ k: 'full_name', l: 'Full name', req: 1 }, { k: 'slug', l: 'URL slug', help: 'Auto-generated from the name if left empty.' }, { k: 'title', l: 'Professional title' }, { k: 'specialization', l: 'Specialisation' }, { k: 'bio', l: 'Biography', type: 'textarea' }, { k: 'experience', l: 'Experience', type: 'textarea' },
-      { k: 'qualifications', l: 'Qualifications (one per line)', type: 'lines' }, { k: 'expertise', l: 'Areas of expertise (one per line)', type: 'lines' }, { k: 'socials', l: 'Social links (JSON)', type: 'json', help: 'Example: {"linkedin":"https://...","x":"https://..."}' }, { k: 'email', l: 'Public contact email' },
+      { k: 'qualifications', l: 'Qualifications (one per line)', type: 'lines' }, { k: 'expertise', l: 'Areas of expertise (one per line)', type: 'lines' },
       { k: 'image_url', l: 'Photograph', type: 'image' }, { k: 'user_id', l: 'Linked login account (lets the tutor manage their own course content)', type: 'ref', ref: ['profiles', 'full_name'], opt: 1 }, { k: 'published', l: 'Published', type: 'check', def: true }, { k: 'sort_order', l: 'Display order', type: 'number', def: 0 }] },
   courses: { g: 'Learning', min: A, t: 'Courses', table: 'courses', ic: 'book', order: ['sort_order', true], slugFrom: 'title',
     cols: [['title', 'Title'], ['category', 'Category'], ['duration', 'Duration'], ['price', 'Price', (v, r) => money(v, r.currency)], ['tutor_ids', 'Tutors'], ['published', 'Published', boolCol]],
@@ -29,19 +29,22 @@ const E = {
       { k: 'assessment_info', l: 'Assessment information', type: 'textarea' }, { k: 'certificate_info', l: 'Certificate information', type: 'textarea' }, { k: 'featured', l: 'Show on homepage', type: 'check' }, { k: 'published', l: 'Published', type: 'check', def: true }, { k: 'sort_order', l: 'Display order', type: 'number', def: 0 }] },
   modules: { g: 'Learning', min: T, t: 'Course modules', table: 'course_modules', ic: 'stack', order: ['position', true],
     cols: [['course_id', 'Course'], ['position', '#'], ['title', 'Title']],
-    fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'summary', l: 'Summary', type: 'textarea' }, { k: 'topics', l: 'Topics (one per line)', type: 'lines' }, { k: 'position', l: 'Position', type: 'number', def: 1 }] },
+    fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'summary', l: 'Summary', type: 'textarea' }, { k: 'topics', l: 'Topics (one per line)', type: 'lines' }, { k: 'learning_objectives', l: 'Learning objectives (one per line)', type: 'lines' }, { k: 'assessment_objectives', l: 'Assessment objectives (one per line)', type: 'lines' }, { k: 'assignment_prompt', l: 'Recommended assignment', type: 'textarea' }, { k: 'is_published', l: 'Published to students', type: 'check', def: true }, { k: 'position', l: 'Position', type: 'number', def: 1 }] },
   lessons: { g: 'Learning', min: T, t: 'Lessons', table: 'lessons', ic: 'play', order: ['position', true],
     cols: [['title', 'Title'], ['course_id', 'Course'], ['is_preview', 'Free preview', boolCol], ['position', '#']],
-    fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'module_id', l: 'Module', type: 'ref', ref: ['course_modules', 'title'], opt: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'content', l: 'Lesson notes', type: 'textarea' }, { k: 'video_url', l: 'Video URL (YouTube, Vimeo, or direct HTTPS link)' }, { k: 'video_path', l: 'Upload lesson video (optional)', type: 'privateFile', maxSize: 500 * 1024 * 1024 }, { k: 'duration_min', l: 'Duration (minutes)', type: 'number' }, { k: 'is_preview', l: 'Free preview (visible without enrolling)', type: 'check' }, { k: 'position', l: 'Position', type: 'number', def: 1 }] },
+    fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'module_id', l: 'Module', type: 'ref', ref: ['course_modules', 'title'], opt: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'content', l: 'Lesson notes', type: 'textarea' }, { k: 'video_topic', l: 'Recommended video topic' }, { k: 'materials', l: 'Learning materials (one per line)', type: 'lines' }, { k: 'video_url', l: 'Video URL (YouTube, Vimeo, or direct HTTPS link)' }, { k: 'video_path', l: 'Upload lesson video (optional)', type: 'privateFile', maxSize: 500 * 1024 * 1024 }, { k: 'duration_min', l: 'Duration (minutes)', type: 'number' }, { k: 'is_published', l: 'Published to students', type: 'check', def: true }, { k: 'is_preview', l: 'Free preview (visible without enrolling)', type: 'check' }, { k: 'position', l: 'Position', type: 'number', def: 1 }] },
   resources: { g: 'Learning', min: T, t: 'Course resources', table: 'course_resources', ic: 'file', order: ['created_at', false],
     cols: [['title', 'Title'], ['course_id', 'Course'], ['resource_type', 'Type'], ['published', 'Published', boolCol]],
     fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'module_id', l: 'Module (optional)', type: 'ref', ref: ['course_modules', 'title'], opt: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'resource_type', l: 'Resource type', type: 'select', opts: ['video', 'pdf', 'note', 'assignment'], req: 1 }, { k: 'description', l: 'Description or instructions', type: 'textarea' }, { k: 'object_path', l: 'Private uploaded file', type: 'privateFile' }, { k: 'external_url', l: 'External video or file URL' }, { k: 'published', l: 'Visible to enrolled students', type: 'check', def: true }] },
   assignments: { g: 'Learning', min: T, t: 'Assignments', table: 'assignments', ic: 'file', order: ['position', true],
     cols: [['title', 'Title'], ['course_id', 'Course'], ['is_project', 'Project', boolCol], ['due_at', 'Submission deadline'], ['max_score', 'Max score']],
-    fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'module_id', l: 'Module', type: 'ref', ref: ['course_modules', 'title'], opt: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'instructions', l: 'Instructions', type: 'textarea' }, { k: 'attachment_url', l: 'Assignment file or website link' }, { k: 'is_project', l: 'Project (must be tutor-checked before certificate)', type: 'check' }, { k: 'due_at', l: 'Submission deadline', type: 'datetime' }, { k: 'max_score', l: 'Maximum score', type: 'number', def: 100 }, { k: 'due_days', l: 'Days allowed (optional)', type: 'number' }, { k: 'position', l: 'Position', type: 'number', def: 1 }] },
-  discussions: { g: 'Learning', min: T, t: 'Course discussions', table: 'course_discussions', ic: 'chat', order: ['created_at', false], create: false, edit: false,
-    cols: [['course_id', 'Course'], ['lesson_id', 'Section'], ['author_name', 'Author'], ['body', 'Message'], ['created_at', 'Posted']],
-    fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'lesson_id', l: 'Section', type: 'ref', ref: ['lessons', 'title'], opt: 1 }, { k: 'body', l: 'Message', type: 'textarea', req: 1 }] },
+    fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'module_id', l: 'Module', type: 'ref', ref: ['course_modules', 'title'], opt: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'instructions', l: 'Instructions', type: 'textarea' }, { k: 'submission_requirements', l: 'Submission requirements (one per line)', type: 'lines' }, { k: 'marking_rubric', l: 'Marking rubric (one per line)', type: 'lines' }, { k: 'attachment_url', l: 'Assignment file or website link' }, { k: 'is_project', l: 'Project (contributes to GPA)', type: 'check' }, { k: 'is_published', l: 'Published for enrolled learners', type: 'check', def: true }, { k: 'due_at', l: 'Submission deadline', type: 'datetime' }, { k: 'max_score', l: 'Maximum score', type: 'number', def: 100 }, { k: 'due_days', l: 'Days allowed (optional)', type: 'number' }, { k: 'position', l: 'Position', type: 'number', def: 1 }] },
+  community: { g: 'Community', min: A, t: 'Community groups', table: 'community_groups', ic: 'users', order: ['sort_order', true],
+    cols: [['title','Group'],['category','Category'],['platform','Platform'],['is_active','Active',boolCol],['sort_order','Order']],
+    fields: [{k:'title',l:'Group name',req:1},{k:'description',l:'Description',type:'textarea'},{k:'category',l:'Category',def:'General'},{k:'platform',l:'Platform',type:'select',opts:['whatsapp','telegram'],req:1},{k:'invite_url',l:'Invitation URL (HTTPS)',req:1},{k:'image_url',l:'Image URL (optional)'},{k:'course_id',l:'Course restriction (blank for everyone)',type:'ref',ref:['courses','title'],opt:1},{k:'is_active',l:'Active',type:'check',def:true},{k:'sort_order',l:'Display order',type:'number',def:0}] },
+  event_managers: { g: 'Events', min: SU, t: 'Event manager assignments', table: 'event_manager_assignments', ic: 'calendar', order: ['assigned_at', false], create: true, edit: false, del: true,
+    cols: [['event_id','Event'],['user_id','Event manager'],['assigned_at','Assigned']],
+    fields: [{k:'event_id',l:'Event',type:'ref',ref:['events','title'],req:1},{k:'user_id',l:'Event manager',type:'ref',ref:['profiles','full_name'],req:1},{k:'assigned_by',l:'Assigned by',ro:1}] },
   reviews: { g: 'Content', min: A, t: 'Course reviews', table: 'course_reviews', ic: 'star', order: ['created_at', false],
     cols: [['name', 'Student'], ['course_id', 'Course'], ['rating', 'Rating'], ['approved', 'Homepage approved', boolCol], ['created_at', 'Date']],
     fields: [{ k: 'name', l: 'Student name', ro: 1 }, { k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], ro: 1 }, { k: 'rating', l: 'Rating', type: 'number', ro: 1 }, { k: 'comment', l: 'Review', type: 'textarea', ro: 1 }, { k: 'approved', l: 'Approved for public display', type: 'check' }] },
@@ -52,12 +55,30 @@ const E = {
     cols: [['assignment_id', 'Assignment'], ['user_id', 'Student'], ['file_path', 'Uploaded file'], ['status', 'Status'], ['score', 'Score'], ['submitted_at', 'Submitted']],
     before: (v) => ({ ...v, status: v.score !== null ? 'graded' : 'submitted', graded_at: v.score !== null ? new Date().toISOString() : null }),
     fields: [{ k: 'assignment_id', l: 'Assignment', type: 'ref', ref: ['assignments', 'title'], ro: 1 }, { k: 'user_id', l: 'Student', type: 'ref', ref: ['profiles', 'full_name'], ro: 1 }, { k: 'file_path', l: 'Uploaded file', type: 'privateAsset', ro: 1 }, { k: 'content', l: 'Answer', type: 'textarea', ro: 1 }, { k: 'link_url', l: 'Link', ro: 1 }, { k: 'score', l: 'Score', type: 'number' }, { k: 'feedback', l: 'Feedback', type: 'textarea' }] },
+  grade_history: { g: 'Learning', min: T, t: 'Assignment grade history', table: 'assignment_grade_history', ic: 'chart', order: ['created_at', false], create: false, edit: false, del: false, readonly: true,
+    cols: [['created_at','Changed'],['action','Change'],['assignment_id','Assignment'],['learner_id','Learner'],['old_score','Previous score'],['new_score','New score'],['maximum_score','Maximum']],
+    fields: [{ k: 'created_at', l: 'Changed', ro: 1 }, { k: 'action', l: 'Change', ro: 1 }, { k: 'submission_id', l: 'Submission ID', ro: 1 }, { k: 'assignment_id', l: 'Assignment', type: 'ref', ref: ['assignments','title'], ro: 1 }, { k: 'learner_id', l: 'Learner', type: 'ref', ref: ['profiles','full_name'], ro: 1 }, { k: 'changed_by', l: 'Changed by', type: 'ref', ref: ['profiles','full_name'], ro: 1 }, { k: 'old_status', l: 'Previous status', ro: 1 }, { k: 'new_status', l: 'New status', ro: 1 }, { k: 'old_score', l: 'Previous score', type: 'number', ro: 1 }, { k: 'new_score', l: 'New score', type: 'number', ro: 1 }, { k: 'maximum_score', l: 'Maximum score', type: 'number', ro: 1 }, { k: 'old_feedback', l: 'Previous feedback', type: 'textarea', ro: 1 }, { k: 'new_feedback', l: 'New feedback', type: 'textarea', ro: 1 }] },
+  ai_grading_reviews: { g: 'Learning', min: T, t: 'AI grading reviews', table: 'assignment_ai_reviews', ic: 'sparkle', order: ['created_at', false], create: false, edit: false, del: false, readonly: true,
+    cols: [['created_at', 'Requested'], ['assignment_id', 'Assignment'], ['requested_by', 'Tutor'], ['suggested_score', 'Suggested score'], ['confidence', 'Confidence'], ['manual_review', 'Review required', boolCol], ['status', 'Tutor decision']],
+    fields: [{ k: 'created_at', l: 'Requested', ro: 1 }, { k: 'assignment_id', l: 'Assignment', type: 'ref', ref: ['assignments', 'title'], ro: 1 }, { k: 'requested_by', l: 'Tutor', type: 'ref', ref: ['profiles', 'full_name'], ro: 1 }, { k: 'submission_id', l: 'Submission record', ro: 1 }, { k: 'suggested_score', l: 'Suggested score', type: 'number', ro: 1 }, { k: 'maximum_score', l: 'Maximum score', type: 'number', ro: 1 }, { k: 'rubric_snapshot', l: 'Rubric used', type: 'json', ro: 1 }, { k: 'grading_context_hash', l: 'Private input fingerprint', ro: 1 }, { k: 'feedback', l: 'Suggested feedback', type: 'textarea', ro: 1 }, { k: 'strengths', l: 'Strengths', type: 'json', ro: 1 }, { k: 'improvements', l: 'Areas to improve', type: 'json', ro: 1 }, { k: 'confidence', l: 'Confidence (0–1)', type: 'number', ro: 1 }, { k: 'manual_review', l: 'Manual review required', type: 'check', ro: 1 }, { k: 'status', l: 'Tutor decision', ro: 1 }, { k: 'reviewed_by', l: 'Reviewed by', type: 'ref', ref: ['profiles', 'full_name'], ro: 1 }, { k: 'reviewed_at', l: 'Reviewed at', ro: 1 }] },
+  security_logs: { g: 'System management', min: A, t: 'Security overview and audit log', table: 'security_audit_log', ic: 'shield', order: ['created_at', false], create: false, edit: false, del: false, readonly: true,
+    cols: [['created_at','Time'],['event_type','Security event'],['actor_id','Actor'],['subject_id','Affected user'],['entity','Record type']],
+    fields: [{ k: 'created_at', l: 'Time', ro: 1 }, { k: 'event_type', l: 'Security event', ro: 1 }, { k: 'actor_id', l: 'Actor account', type: 'ref', ref: ['profiles','full_name'], ro: 1 }, { k: 'subject_id', l: 'Affected account', type: 'ref', ref: ['profiles','full_name'], ro: 1 }, { k: 'record_id', l: 'Record ID', ro: 1 }, { k: 'entity', l: 'Record type', ro: 1 }, { k: 'before_snapshot', l: 'Previous access settings', type: 'json', ro: 1 }, { k: 'after_snapshot', l: 'New access settings', type: 'json', ro: 1 }] },
+  email_deliveries: { g: 'System management', min: A, t: 'Email delivery log', table: 'notification_email_outbox', ic: 'bell', order: ['created_at', false], create: false, edit: false, del: false, readonly: true,
+    cols: [['recipient_email','Recipient'],['status','Status'],['attempts','Attempts'],['last_error_code','Last error'],['created_at','Queued'],['sent_at','Sent']],
+    fields: [{ k: 'recipient_email', l: 'Recipient', ro: 1 }, { k: 'status', l: 'Status', ro: 1 }, { k: 'attempts', l: 'Attempts', type: 'number', ro: 1 }, { k: 'last_error_code', l: 'Last error code', ro: 1 }, { k: 'notification_id', l: 'Notification ID', ro: 1 }, { k: 'created_at', l: 'Queued', ro: 1 }, { k: 'updated_at', l: 'Updated', ro: 1 }, { k: 'sent_at', l: 'Sent', ro: 1 }] },
+  policy_consents: { g: 'System management', min: SU, t: 'Policy acceptance records', table: 'user_policy_consents', ic: 'shield', order: ['accepted_at', false], create: false, edit: false, del: false, readonly: true,
+    cols: [['user_id','Account'],['policy_slug','Policy'],['policy_version','Accepted version'],['acceptance_source','Signup method'],['accepted_at','Accepted at']],
+    fields: [{ k: 'user_id', l: 'Account', type: 'ref', ref: ['profiles','full_name'], ro: 1 }, { k: 'policy_slug', l: 'Policy', ro: 1 }, { k: 'policy_version', l: 'Accepted version', ro: 1 }, { k: 'acceptance_source', l: 'Signup method', ro: 1 }, { k: 'accepted_at', l: 'Accepted at', ro: 1 }] },
+  policy_versions: { g: 'System management', min: SU, t: 'Published policy versions', table: 'mandatory_policy_versions', ic: 'file', order: ['archived_at', false], create: false, edit: false, del: false, readonly: true,
+    cols: [['policy_slug','Policy'],['title','Title'],['policy_version','Content version'],['archived_at','Archived at']],
+    fields: [{ k: 'policy_slug', l: 'Policy', ro: 1 }, { k: 'title', l: 'Title', ro: 1 }, { k: 'policy_version', l: 'Content version', ro: 1 }, { k: 'archived_at', l: 'Archived at', ro: 1 }, { k: 'meta_title', l: 'Meta title', ro: 1 }, { k: 'meta_description', l: 'Meta description', ro: 1 }, { k: 'html', l: 'Policy text (HTML)', type: 'textarea', ro: 1 }, { k: 'css', l: 'Policy styles', type: 'textarea', ro: 1 }] },
+  ticket_verification_logs: { g: 'Events', min: A, t: 'Ticket verification log', table: 'ticket_verification_logs', ic: 'shield', order: ['verified_at', false], create: false, edit: false, del: false, readonly: true,
+    cols: [['verified_at','Time'],['event_id','Event'],['verification_status','Result'],['verified_by','Checked by']],
+    fields: [{ k: 'verified_at', l: 'Time', ro: 1 }, { k: 'event_id', l: 'Event', type: 'ref', ref: ['events','title'], ro: 1 }, { k: 'ticket_id', l: 'Ticket record', ro: 1 }, { k: 'verification_status', l: 'Result', ro: 1 }, { k: 'verified_by', l: 'Checked by', type: 'ref', ref: ['profiles','full_name'], ro: 1 }] },
   exams: { g: 'Learning', min: T, t: 'Quizzes', table: 'exams', ic: 'quiz',
     cols: [['title', 'Title'], ['course_id', 'Course'], ['pass_mark', 'Pass mark'], ['published', 'Published', boolCol]],
     fields: [{ k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1 }, { k: 'module_id', l: 'Module (leave blank for final)', type: 'ref', ref: ['course_modules', 'title'], opt: 1 }, { k: 'is_final', l: 'Final course quiz', type: 'check', help: 'Final quizzes require 15 questions. Module quizzes require 7.' }, { k: 'title', l: 'Title', req: 1 }, { k: 'instructions', l: 'Instructions', type: 'textarea' }, { k: 'duration_min', l: 'Quiz timer (minutes)', type: 'number', def: 13, req: 1, help: 'Choose the time students have to complete this quiz.' }, { k: 'pass_mark', l: 'Pass mark (%)', type: 'number', def: 50 }, { k: 'published', l: 'Published', type: 'check', def: false }] },
-  questions: { g: 'Learning', min: T, t: 'Quiz questions', table: 'exam_questions', ic: 'list', order: ['position', true],
-    cols: [['exam_id', 'Quiz'], ['position', '#'], ['question', 'Question']],
-    fields: [{ k: 'exam_id', l: 'Quiz', type: 'ref', ref: ['exams', 'title'], req: 1 }, { k: 'question', l: 'Question', type: 'textarea', req: 1 }, { k: 'options', l: 'Answer options (one per line)', type: 'lines', req: 1 }, { k: 'correct_index', l: 'Correct option number', type: 'number', def: 0, req: 1, help: 'Count from 1: 1 = the first option listed.', off: 1 }, { k: 'position', l: 'Position', type: 'number', def: 1 }] },
   results: { g: 'Learning', min: T, t: 'Quiz results', table: 'exam_results', ic: 'chart', order: ['taken_at', false], create: false, edit: false,
     cols: [['exam_id', 'Quiz'], ['user_id', 'Student'], ['score', 'Score %'], ['passed', 'Passed', boolCol], ['taken_at', 'Taken']], fields: [{ k: 'exam_id', l: 'Quiz', type: 'ref', ref: ['exams', 'title'], ro: 1 }, { k: 'user_id', l: 'Student', type: 'ref', ref: ['profiles', 'full_name'], ro: 1 }] },
   enrollments: { g: 'Learning', min: A, t: 'Enrolments', table: 'enrollments', ic: 'users', order: ['enrolled_at', false],
@@ -70,32 +91,26 @@ const E = {
     fields: [{ k: 'reference', l: 'Reference', ro: 1 }, { k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], ro: 1 }, { k: 'user_id', l: 'Student', type: 'ref', ref: ['profiles', 'full_name'], ro: 1 }, { k: 'amount', l: 'Amount', type: 'number', ro: 1 }, { k: 'provider', l: 'Provider', ro: 1 }, { k: 'status', l: 'Status', type: 'select', opts: ['pending', 'success', 'failed', 'refunded'], req: 1 }] },
   certificates: { g: 'Learning', min: A, t: 'Certificates', table: 'certificates', ic: 'award', order: ['issued_at', false],
     before: (v) => ({ ...v, certificate_number: v.certificate_number || `CTI-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}` }),
-    cols: [['certificate_number', 'Number'], ['student_name', 'Student'], ['course_title', 'Course'], ['status', 'Status'], ['issued_at', 'Issued']],
+    cols: [['certificate_number', 'Number'], ['student_name', 'Student'], ['course_title', 'Course'], ['gpa', 'GPA'], ['award_title', 'Award / class'], ['status', 'Status'], ['issued_at', 'Issued']],
     fields: [{ k: 'user_id', l: 'Student account', type: 'ref', ref: ['profiles', 'full_name'], req: 1, lockEdit: 1 }, { k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], req: 1, lockEdit: 1 }, { k: 'student_name', l: 'Name on certificate', req: 1 }, { k: 'course_title', l: 'Course title on certificate', req: 1 }, { k: 'certificate_number', l: 'Certificate number', help: 'Generated automatically if left empty.' }, { k: 'status', l: 'Status', type: 'select', opts: ['valid', 'revoked'], def: 'valid' }] },
-  staff_id_cards: { g: 'People', min: A, t: 'Staff ID cards', table: 'staff_id_cards', ic: 'user', order: ['issued_at', false], create: false, del: false,
-    cols: [['card_number', 'Card number'], ['user_id', 'Staff member'], ['issue_year', 'Issue year'], ['status', 'Status'], ['issued_at', 'Issued']],
-    fields: [{ k: 'card_number', l: 'Card number', ro: 1 }, { k: 'user_id', l: 'Staff member', type: 'ref', ref: ['profiles', 'full_name'], ro: 1 }, { k: 'issue_year', l: 'Issue year', type: 'number', ro: 1 }, { k: 'status', l: 'Status', type: 'select', opts: ['valid', 'revoked'], req: 1 }, { k: 'revoked_reason', l: 'Revocation reason', type: 'textarea' }] },
-  events: { g: 'Content', min: A, t: 'Events', table: 'events', ic: 'calendar', order: ['starts_at', false],
+  events: { g: 'Events', min: A, t: 'Events', table: 'events', ic: 'calendar', order: ['starts_at', false],
     cols: [['title', 'Title'], ['starts_at', 'Starts'], ['location', 'Location'], ['published', 'Published', boolCol]],
     fields: [{ k: 'title', l: 'Title', req: 1 }, { k: 'description', l: 'Description', type: 'textarea' }, { k: 'starts_at', l: 'Date and time', type: 'datetime' }, { k: 'location_type', l: 'Location format', type: 'select', opts: ['physical', 'virtual'], def: 'physical' }, { k: 'location', l: 'Venue or virtual meeting link' }, { k: 'url', l: 'Event details / booking link' }, { k: 'fee', l: 'Ticket fee (0 for free)', type: 'number', def: 0 }, { k: 'currency', l: 'Currency', def: 'NGN' }, { k: 'capacity', l: 'Ticket capacity (optional)', type: 'number' }, { k: 'image_url', l: 'Poster image', type: 'image' }, { k: 'published', l: 'Published', type: 'check', def: true }] },
-  advertisements: { g: 'Content', min: A, t: 'Advertisements', table: 'advertisements', ic: 'sparkle', order: ['created_at', false],
-    cols: [['title', 'Title'], ['active', 'Active', boolCol], ['starts_at', 'Starts'], ['ends_at', 'Ends']],
-    fields: [{ k: 'title', l: 'Title', req: 1 }, { k: 'description', l: 'Description', type: 'textarea' }, { k: 'media_type', l: 'Media format', type: 'select', opts: ['image', 'video'], def: 'image' }, { k: 'media_url', l: 'Poster, flyer or video file', type: 'media', req: 1, help: 'Image or video up to 500 MB.' }, { k: 'button_text', l: 'Button label' }, { k: 'target_url', l: 'Destination URL' }, { k: 'active', l: 'Active', type: 'check' }, { k: 'starts_at', l: 'Starts', type: 'datetime' }, { k: 'ends_at', l: 'Ends', type: 'datetime' }] },
-  library: { g: 'Content', min: A, t: 'Library', table: 'library', ic: 'stack', order: ['created_at', false],
+  advertisements: { g: 'Marketing', min: A, t: 'Advertisements', table: 'advertisements', ic: 'sparkle', order: ['created_at', false],
+    cols: [['title', 'Title'], ['category', 'Category'], ['active', 'Active', boolCol], ['starts_at', 'Starts'], ['ends_at', 'Ends']],
+    fields: [{ k: 'title', l: 'Title', req: 1 }, { k: 'category', l: 'Ad category', type: 'select', opts: ['courses', 'events', 'services', 'general'], def: 'general', req: 1 }, { k: 'description', l: 'Description', type: 'textarea' }, { k: 'media_type', l: 'Media format', type: 'select', opts: ['image', 'video'], def: 'image' }, { k: 'media_url', l: 'Poster, flyer or video file', type: 'media', req: 1, help: 'Image or video up to 500 MB.' }, { k: 'button_text', l: 'Button label' }, { k: 'target_url', l: 'Destination URL' }, { k: 'active', l: 'Active', type: 'check' }, { k: 'starts_at', l: 'Starts', type: 'datetime' }, { k: 'ends_at', l: 'Ends', type: 'datetime' }] },
+  library: { g: 'Content', min: A, t: 'Public library', table: 'library', ic: 'stack', order: ['created_at', false],
     cols: [['title', 'Title'], ['type', 'Type'], ['access', 'Access'], ['published', 'Published', boolCol]],
     fields: [{ k: 'title', l: 'Title', req: 1 }, { k: 'type', l: 'Type', type: 'select', opts: ['book', 'pdf', 'material', 'video', 'document'], def: 'book' }, { k: 'description', l: 'Description', type: 'textarea' }, { k: 'object_path', l: 'PDF book upload (private for paid items)', type: 'libraryFile' }, { k: 'url', l: 'External website URL (free items)', help: 'Paid books must be uploaded as a private PDF.' }, { k: 'preview_urls', l: 'First six page previews', type: 'json', def: [] }, { k: 'cover_url', l: 'Cover image', type: 'image' }, { k: 'course_id', l: 'Related course', type: 'ref', ref: ['courses', 'title'], opt: 1 }, { k: 'pricing', l: 'Price type', type: 'select', opts: ['free', 'paid'], def: 'free' }, { k: 'price', l: 'Amount (0 for free)', type: 'number', def: 0 }, { k: 'currency', l: 'Currency', def: 'NGN' }, { k: 'access', l: 'Visibility', type: 'select', opts: ['public', 'members'], def: 'public' }, { k: 'published', l: 'Published', type: 'check', def: true }] },
   event_tickets: { g: 'Events', min: A, t: 'Event tickets', table: 'event_tickets', ic: 'calendar', order: ['created_at', false], create: false, edit: false, del: false, cols: [['ticket_code', 'Verification code'], ['event_id', 'Event'], ['user_id', 'Attendee'], ['status', 'Status'], ['created_at', 'Booked']], fields: [{ k: 'ticket_code', l: 'Ticket code', ro: 1 }, { k: 'event_id', l: 'Event', type: 'ref', ref: ['events', 'title'], ro: 1 }, { k: 'user_id', l: 'Attendee', type: 'ref', ref: ['profiles', 'full_name'], ro: 1 }, { k: 'status', l: 'Status', ro: 1 }] },
   blog: { g: 'Content', min: A, t: 'Blog posts', table: 'blog_posts', ic: 'edit', order: ['published_at', false], slugFrom: 'title', preview: { html: 'content' },
     cols: [['title', 'Title'], ['category', 'Category'], ['author', 'Author'], ['published', 'Published', boolCol], ['published_at', 'Date']],
     fields: [{ k: 'title', l: 'Title', req: 1 }, { k: 'slug', l: 'URL slug' }, { k: 'excerpt', l: 'Short description', type: 'textarea' }, { k: 'content', l: 'Article body (HTML: p, h2, ul, img, a)', type: 'textarea', tall: 1 }, { k: 'category', l: 'Category' }, { k: 'author', l: 'Author' }, { k: 'image_url', l: 'Article image', type: 'image' }, { k: 'published_at', l: 'Publication date', type: 'datetime' }, { k: 'published', l: 'Published (untick to unpublish)', type: 'check' }] },
-  pages: { g: 'Content', min: SU, t: 'Pages', table: 'pages', ic: 'file', order: ['updated_at', false], slugFrom: 'title', preview: { html: 'html', css: 'css' },
+  pages: { g: 'System management', min: SU, t: 'Policies and legal pages', table: 'pages', ic: 'file', order: ['updated_at', false], slugFrom: 'title', preview: { html: 'html', css: 'css' },
     before: (v) => ({ ...v, updated_at: new Date().toISOString() }),
     cols: [['title', 'Title'], ['slug', 'Slug'], ['published', 'Published', boolCol], ['updated_at', 'Updated']],
     fields: [{ k: 'title', l: 'Page title', req: 1 }, { k: 'slug', l: 'Page slug (lowercase, hyphens)', req: 1, help: 'The page will live at page.html?slug=your-slug' }, { k: 'html', l: 'HTML content', type: 'textarea', tall: 1, help: 'Scripts, iframes, forms and inline event handlers are removed automatically. The Courssins header and footer are added around your page.' }, { k: 'css', l: 'Custom CSS (applies to this page only)', type: 'textarea' }, { k: 'image_url', l: 'Page image', type: 'image' }, { k: 'meta_title', l: 'Meta title' }, { k: 'meta_description', l: 'Meta description' }, { k: 'published', l: 'Published', type: 'check' }] },
-  subscribers: { g: 'Content', min: A, t: 'Newsletter', table: 'newsletter_subscribers', ic: 'mail', order: ['created_at', false], create: false, edit: false, cols: [['email', 'Email'], ['created_at', 'Subscribed']], fields: [] },
-  messages: { g: 'Content', min: A, t: 'Contact messages', table: 'contact_messages', ic: 'chat', order: ['created_at', false], create: false, readonly: 1,
-    cols: [['name', 'Name'], ['email', 'Email'], ['subject', 'Subject'], ['created_at', 'Received']],
-    fields: [{ k: 'name', l: 'Name' }, { k: 'email', l: 'Email' }, { k: 'subject', l: 'Subject' }, { k: 'message', l: 'Message', type: 'textarea', tall: 1 }] },
+  subscribers: { g: 'Marketing', min: A, t: 'Newsletter subscribers', table: 'newsletter_subscribers', ic: 'mail', order: ['created_at', false], create: false, edit: false, cols: [['email', 'Email'], ['created_at', 'Subscribed']], fields: [] },
   notifications: { g: 'Content', min: A, t: 'Notifications', table: 'notifications', ic: 'bell', order: ['created_at', false],
     cols: [['user_id', 'Student'], ['title', 'Title'], ['read', 'Read', boolCol], ['created_at', 'Sent']],
     fields: [{ k: 'user_id', l: 'Send to', type: 'ref', ref: ['profiles', 'full_name'], req: 1, lockEdit: 1 }, { k: 'title', l: 'Title', req: 1 }, { k: 'body', l: 'Message', type: 'textarea' }, { k: 'link', l: 'Link (e.g. dashboard.html#courses)' }] },
@@ -116,40 +131,67 @@ if (!configured) {
   $('panel').innerHTML = `<div class="panel"><h2>Connect Supabase to use the admin area</h2><p class="muted">Add your project URL and anon key in <code>assets/js/config.js</code>, then create your Super Admin (see README).</p><a class="btn btn-lime" style="margin-top:16px" href="index.html">Back to website</a></div>`;
 } else {
   const me = await requireAuth(['tutor', 'admin', 'super_admin']);
-  $('whoami').textContent = `${me.full_name || me.email} Â· ${me.role.replace('_', ' ')}`;
-  const liveStatus = document.createElement('span'); liveStatus.className = 'dashboard-live is-connecting'; liveStatus.setAttribute('role', 'status'); liveStatus.innerHTML = '<i></i><span>Connecting</span><time></time>'; $('whoami').insertAdjacentElement('afterend', liveStatus);
-  const setLiveStatus = (state, label) => { liveStatus.className = `dashboard-live ${state}`; liveStatus.querySelector('span').textContent = label; };
-  const updateLiveClock = () => { liveStatus.querySelector('time').textContent = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date()); };
-  updateLiveClock(); setInterval(updateLiveClock, 30000);
+  $('profileLink').href = me.role === T ? '#tutor-profile' : 'dashboard.html#settings';
+  $('profileLink').setAttribute('aria-label', me.role === T ? 'Open tutor profile' : 'Open account settings');
+  $('profileName').textContent = me.full_name || 'My account';
+  $('profileAvatar').innerHTML = /^https:\/\//i.test(me.avatar_url || '')
+    ? `<img src="${esc(me.avatar_url)}" alt="">`
+    : icon('user', '', 18);
   const myRank = rank[me.role];
   const allowed = Object.entries(E).filter(([, e]) => myRank >= need[e.min]);
-  const groups = [...new Set(allowed.map(([, e]) => e.g))];
-  const links = [`<button class="side-link" data-v="dash">${icon('grid', '', 18)}Overview</button>`];
-  groups.forEach((g) => { links.push(`<div class="side-label">${g}</div>`); if (g === 'Learning') links.push(`<button class="side-link" data-v="builder">${icon('stack', '', 18)}Course builder</button>`); allowed.filter(([, e]) => e.g === g).forEach(([k, e]) => links.push(`<button class="side-link" data-v="${k}">${icon(e.ic, '', 18)}${e.t}</button>`)); });
-  if (me.role === T) links.push(`<button class="side-link" data-v="tutor-profile">${icon('user', '', 18)}My tutor profile</button>`);
-  links.push(`<button class="side-link" data-v="staff-inbox">${icon('chat', '', 18)}<span>Messages</span><span class="badge" data-badge="staff-inbox" hidden style="margin-left:auto"></span></button>`);
-  links.push(`<button class="side-link" data-v="my-notifications">${icon('bell', '', 18)}My notifications</button>`);
-  if (myRank >= 2) links.push(`<button class="side-link" data-v="student-id-directory">${icon('user', '', 18)}Student ID cards</button>`);
-  if (me.role === T) links.push(`<button class="side-link" data-v="tutor-groups">${icon('users', '', 18)}Course discussions</button>`);
-  links.push(`<button class="side-link" data-v="staff-id">${icon('user', '', 18)}My staff ID</button>`);
-  if (myRank >= 2) links.push(`<a class="side-link" href="ticket-verify.html">${icon('calendar', '', 18)}Ticket verification</a>`);
-  if (myRank >= 3) links.push('<div class="side-label">Site</div>', `<button class="side-link" data-v="site">${icon('settings', '', 18)}Website content</button>`);
+  const groupTitles = { People: 'People management', Learning: 'Learning management', Community: 'Community', Content: 'Content management', Marketing: 'Marketing', Events: 'Event management', Money: 'Financial management' };
+  const groupOrder = ['People', 'Learning', 'Community', 'Content', 'Events', 'Marketing', 'Money'];
+  const navButton = (key, label, symbol) => `<button class="side-link" data-v="${key}" aria-label="${esc(label)}" title="${esc(label)}">${icon(symbol, '', 18)}<span class="side-link-label">${esc(label)}</span></button>`;
+  const navAnchor = (href, label, symbol) => `<a class="side-link" href="${href}" aria-label="${esc(label)}" title="${esc(label)}">${icon(symbol, '', 18)}<span class="side-link-label">${esc(label)}</span></a>`;
+  const links = ['<div class="side-label">Overview</div>', navButton('dash', 'Dashboard', 'grid')];
+  groupOrder.filter((group) => allowed.some(([, entity]) => entity.g === group)).forEach((group) => {
+    links.push(`<div class="side-label">${groupTitles[group]}</div>`);
+    if (group === 'Learning') links.push(navButton('builder', 'Course builder', 'stack'));
+    allowed.filter(([key, entity]) => entity.g === group && key !== 'modules').forEach(([key, entity]) => links.push(navButton(key, entity.t, entity.ic)));
+    if (group === 'People' && myRank >= 3) links.push(navButton('roles', 'Roles and permissions', 'shield'));
+    if (group === 'People' && me.role === T) links.push(navButton('tutor-profile', 'My tutor profile', 'user'));
+    if (group === 'Learning' && myRank >= 2) links.push(navAnchor('certificate-verify.html', 'Certificate verification', 'award'));
+    if (group === 'Events' && myRank >= 2) links.push(navAnchor('event-manager.html', 'Ticket verification', 'calendar'));
+  });
+  if (me.role === T) links.push('<div class="side-label">Community</div>', navButton('community-view', 'Community groups', 'users'));
+  if (myRank >= 2) {
+    links.push('<div class="side-label">System management</div>');
+    allowed.filter(([, entity]) => entity.g === 'System management').forEach(([key, entity]) => links.push(navButton(key, entity.t, entity.ic)));
+    links.push(navButton('analytics', 'System analytics', 'chart'), navButton('ai-config', 'AI configuration', 'sparkle'), navButton('ai-usage', 'AI usage monitoring', 'chart'));
+    if (myRank >= 3) links.push(navButton('site', 'Platform settings', 'settings'));
+  }
+  links.push('<div class="side-label">Account</div>', navButton('my-notifications', 'My notifications', 'bell'));
   $('sideNav').innerHTML = links.join('');
   $('signOutBtn').addEventListener('click', signOut);
-  const side = $('sidebar'), scrim = $('scrim'), toggle = (o) => { side.classList.toggle('open', o); scrim.classList.toggle('open', o); };
-  $('menuBtn').addEventListener('click', () => toggle(true)); scrim.addEventListener('click', () => toggle(false));
+  const side = $('sidebar'), scrim = $('scrim'), appShell = document.querySelector('.app'), menuButton = $('menuBtn');
+  const toggle = (open) => {
+    side.classList.toggle('open', open);
+    scrim.classList.toggle('open', open);
+    if (matchMedia('(max-width: 960px)').matches) menuButton.setAttribute('aria-expanded', String(open));
+  };
+  menuButton.addEventListener('click', () => {
+    if (matchMedia('(max-width: 960px)').matches) {
+      toggle(!side.classList.contains('open'));
+      return;
+    }
+    const collapsed = appShell.classList.toggle('sidebar-collapsed');
+    menuButton.setAttribute('aria-expanded', String(!collapsed));
+    menuButton.setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
+  });
+  scrim.addEventListener('click', () => toggle(false));
+  if (matchMedia('(max-width: 960px)').matches) menuButton.setAttribute('aria-expanded', 'false');
 
   const refCache = {};
-  let tutorGroupChannel = null;
-  let tutorGroupPresence = null;
-  let tutorTypingTimer = null;
-  let activeTutorGroupId = null;
   let activeAdminView = 'dash';
-  let messagingCleanup = null;
   mountNotificationBell({ supabase, me });
   let adminOverviewRefresh = null;
   let staffNotificationFilter = 'all';
+  let analyticsRangeDays = 30;
+  let analyticsRoleFilter = 'all';
+  let analyticsStatusFilter = 'all';
+  let analyticsSearchTerm = '';
   let builderCourseId = null;
+  const tutorChatByCourse = new Map();
   let assignedCourseIdsCache;
   async function assignedCourseIds() {
     if (assignedCourseIdsCache) return assignedCourseIdsCache;
@@ -206,7 +248,7 @@ if (!configured) {
       if (!confirm(message)) return;
     }
     const { data, error } = await supabase.functions.invoke('admin-users', { body });
-    if (error || data?.error) return toast(data?.error || error?.message || 'Account action failed.', 'err');
+    if (error || data?.error) return toast('Account action failed. Please try again.', 'err');
     toast(data?.message || 'Account updated', 'ok');
     list('users');
   }
@@ -226,7 +268,7 @@ if (!configured) {
       setBusy(event.currentTarget, true, 'Sending invitation');
       const { data, error } = await supabase.functions.invoke('admin-users', { body: { action: 'invite', full_name, email, role } });
       setBusy(event.currentTarget, false);
-      if (error || data?.error) return toast(data?.error || error?.message || 'Invitation failed.', 'err');
+      if (error || data?.error) return toast('Invitation failed. Please try again.', 'err');
       toast(data?.message || 'Invitation sent', 'ok');
       m.close();
       list('users');
@@ -242,7 +284,7 @@ if (!configured) {
       data = (result.data || []).map((student) => ({ ...student, id: student.student_id, created_at: student.joined_at }));
     } else {
       let q = supabase.from(e.table).select('*').order(e.order[0], { ascending: e.order[1] }).limit(500); if (e.filter) q = e.filter(q);
-      if (me.role === T && ['modules', 'lessons', 'resources', 'assignments', 'exams', 'questions', 'results', 'discussions'].includes(key)) {
+      if (me.role === T && ['modules', 'lessons', 'resources', 'assignments', 'exams', 'results'].includes(key)) {
         const courseIds = await assignedCourseIds();
         if (key === 'questions') {
           const { data: ownedExams, error: examError } = await supabase.from('exams').select('id').in('course_id', courseIds.length ? courseIds : ['00000000-0000-0000-0000-000000000000']);
@@ -321,16 +363,41 @@ if (!configured) {
       else if (f.type === 'check') return `<label class="check" style="margin-bottom:18px"><input type="checkbox" id="${id}" ${v ? 'checked' : ''} ${dis}> ${esc(f.l)}</label>`;
       else if (f.type === 'datetime') ctl = `<input class="input" id="${id}" type="datetime-local" value="${toLocal(v || (f.k === 'published_at' && !editing ? new Date() : ''))}" ${dis}>`;
       else if (f.type === 'number') ctl = `<input class="input" id="${id}" type="number" step="any" value="${v == null ? '' : (f.off ? Number(v) + 1 : v)}" ${dis}>`;
-      else if (f.type === 'image' || f.type === 'file' || f.type === 'media') ctl = `<div style="display:flex;gap:8px"><input class="input" id="${id}" type="text" value="${esc(v ?? '')}" placeholder="https://â€¦ or upload" ${dis}><label class="btn btn-ghost" style="flex:none;height:54px">${icon('upload', '', 18)}Upload<input type="file" hidden data-up="${id}" accept="${f.type === 'image' ? 'image/*' : f.type === 'media' ? 'image/*,video/*' : '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,video/mp4,video/webm,image/*'}"></label></div>`;
+      else if (f.type === 'image' || f.type === 'file' || f.type === 'media') ctl = `<div style="display:flex;gap:8px"><input class="input" id="${id}" type="text" value="${esc(v ?? '')}" placeholder="https://… or upload" ${dis}><label class="btn btn-ghost" style="flex:none;height:54px">${icon('upload', '', 18)}Upload<input type="file" hidden data-up="${id}" accept="${f.type === 'image' ? 'image/*' : f.type === 'media' ? 'image/*,video/*' : '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,video/mp4,video/webm,image/*'}"></label></div>`;
       else ctl = `<input class="input" id="${id}" type="text" value="${esc(v ?? '')}" ${dis}>`;
       return `<div class="field"><label for="${id}">${esc(f.l)}${f.req ? ' *' : ''}</label>${ctl}${help}</div>`;
     }).join('');
     const prev = e.preview ? `<button class="btn btn-ghost" id="prevBtn" type="button">Preview</button>` : '';
-    const m = modal({ title: `${editing ? (e.readonly ? 'View' : 'Edit') : 'Add'} ${e.t.toLowerCase().replace(/s$/, '')}`, wide: true, body: `<form id="entForm" novalidate>${html}</form>`, actions: e.readonly ? '' : `${prev}<button class="btn btn-lime" id="saveBtn" type="button">Save</button>` });
+    const canSuggestGrade = key === 'submissions' && editing && row.status !== 'graded' && String(row.content || '').trim() && ['tutor','admin','super_admin'].includes(me.role);
+    const m = modal({ title: `${editing ? (e.readonly ? 'View' : 'Edit') : 'Add'} ${e.t.toLowerCase().replace(/s$/, '')}`, wide: true, body: `<form id="entForm" novalidate>${html}</form>${canSuggestGrade ? '<section class="assignment-guidance" id="aiGradeProposal" aria-live="polite" hidden></section>' : ''}`, actions: e.readonly ? '' : `${prev}${canSuggestGrade ? '<button class="btn btn-outline" id="aiGradeBtn" type="button">Suggest grade with Groq</button>' : ''}<button class="btn btn-lime" id="saveBtn" type="button">Save</button>` });
+    m.el.querySelector('#aiGradeBtn')?.addEventListener('click', async (event) => {
+      if (!confirm('Send this text answer, assignment instructions, and marking rubric to the AI service for a tutor-only grading suggestion? The suggestion will not change the learner’s grade until you review and save it.')) return;
+      const button = event.currentTarget; setBusy(button, true, 'Reviewing');
+      try {
+        const { data: assignment, error: assignmentError } = await supabase.from('assignments').select('course_id,max_score,is_project').eq('id', row.assignment_id).maybeSingle();
+        if (assignmentError || !assignment) throw new Error('Could not verify the assignment and its maximum score.');
+        if (assignment.is_project) throw new Error('Projects require tutor review and manual grading.');
+        const response = await requestGroqAi({ action:'assignment_grade', course_id:assignment.course_id, assignment_id:row.assignment_id, submission_id:row.id, input:'Suggest a score from the approved rubric. State what the learner did well, what needs improvement, and whether a tutor must review the suggestion.' });
+        const result = response.result || {};
+        if (!response.review_id) throw new Error('The suggestion could not be recorded for tutor review. Please grade manually.');
+        const score = Number(result.score), maxScore = Number(assignment.max_score);
+        if (!Number.isFinite(score) || score < 0 || score > maxScore || !Number.isFinite(Number(result.confidence))) throw new Error('The grading suggestion did not pass validation. Please grade manually.');
+        const strengths = Array.isArray(result.strengths) ? result.strengths : [];
+        const improvements = Array.isArray(result.improvements) ? result.improvements : [];
+        const requiresReview = result.manual_review === true || Number(result.confidence) < .8;
+        m.el.dataset.aiReviewId = response.review_id;
+        m.el.querySelector('#f_score').value = String(score);
+        m.el.querySelector('#f_feedback').value = [String(result.feedback || '').trim(), strengths.length ? `Strengths: ${strengths.join('; ')}` : '', improvements.length ? `Areas to improve: ${improvements.join('; ')}` : ''].filter(Boolean).join('\n\n');
+        const proposal = m.el.querySelector('#aiGradeProposal');
+        proposal.hidden = false;
+        proposal.innerHTML = `<strong>${requiresReview ? 'Tutor review required' : 'Tutor approval required'}</strong><p>AI suggests ${score} / ${maxScore} (${Math.round(Number(result.confidence) * 100)}% confidence). The suggestion has filled in the editable grade fields; inspect the learner’s work and click Save only when you approve it.</p>${requiresReview ? '<p class="badge warn">Review flag: confidence is low or the response is ambiguous.</p>' : ''}`;
+      } catch (error) { toast(error.message || 'Could not get a grading suggestion. Grade manually.', 'err'); }
+      finally { setBusy(button, false); }
+    });
     m.el.querySelectorAll('[data-up]').forEach((inp) => inp.addEventListener('change', async () => {
       const f = inp.files[0]; if (!f) return; const mediaField = E[key]?.fields.find((field) => `f_${field.k}` === inp.dataset.up)?.type === 'media'; if (f.size > (mediaField ? 500 : 25) * 1024 * 1024) return toast(mediaField ? 'Ad media must be 500 MB or smaller.' : 'File is larger than 25 MB.', 'err');
       const path = `${key}/${Date.now()}-${f.name.replace(/[^a-z0-9._-]/gi, '_')}`;
-      toast('Uploadingâ€¦'); const { error } = await supabase.storage.from('media').upload(path, f, { upsert: false, contentType: f.type });
+      toast('Uploading…'); const { error } = await supabase.storage.from('media').upload(path, f, { upsert: false, contentType: f.type });
       if (error) return toast(`Upload failed: ${error.message}`, 'err');
       m.el.querySelector(`#${inp.dataset.up}`).value = supabase.storage.from('media').getPublicUrl(path).data.publicUrl; toast('Uploaded', 'ok');
     }));
@@ -338,7 +405,7 @@ if (!configured) {
       const file = input.files[0]; if (!file) return;
       if (file.type !== 'application/pdf' || file.size > 100 * 1024 * 1024) return toast('Choose a PDF up to 100 MB.', 'err');
       const path = `books/${crypto.randomUUID()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`;
-      toast('Uploading private PDFâ€¦'); const { error: uploadError } = await supabase.storage.from('library-files').upload(path, file, { contentType: 'application/pdf' });
+      toast('Uploading private PDF…'); const { error: uploadError } = await supabase.storage.from('library-files').upload(path, file, { contentType: 'application/pdf' });
       if (uploadError) return toast(uploadError.message, 'err');
       m.el.querySelector(`#${input.dataset.libraryUp}`).value = path;
       try {
@@ -360,7 +427,7 @@ if (!configured) {
       const courseId = m.el.querySelector('#f_course_id')?.value;
       if (!courseId) return toast('Select a course before uploading its resource.', 'err');
       const path = `${courseId}/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`;
-      toast('Uploading private course resourceâ€¦');
+      toast('Uploading private course resource…');
       const { error } = await supabase.storage.from('course-materials').upload(path, file, { upsert: false, contentType: file.type });
       if (error) return toast(`Upload failed: ${error.message}`, 'err');
       m.el.querySelector(`#${input.dataset.privateUp}`).value = path;
@@ -412,7 +479,13 @@ if (!configured) {
         if (!Number.isInteger(Number(v.duration_min)) || Number(v.duration_min) < 1 || Number(v.duration_min) > 180) errs.push('Quiz duration must be between 1 and 180 minutes.');
       }
       if (key === 'certificates') { /* names required above */ }
+      if (key === 'assignments' && (!Number.isFinite(Number(v.max_score)) || Number(v.max_score) <= 0)) errs.push('Maximum score must be greater than zero.');
       if (errs.length) return toast(errs[0], 'err');
+      if (key === 'submissions' && v.score !== null) {
+        const { data: gradeAssignment, error: gradeAssignmentError } = await supabase.from('assignments').select('max_score').eq('id', row.assignment_id).maybeSingle();
+        if (gradeAssignmentError || !gradeAssignment) return toast('Could not verify the assignment score limit. Try again.', 'err');
+        if (Number(v.score) < 0 || Number(v.score) > Number(gradeAssignment.max_score)) return toast(`The grade must be between 0 and ${gradeAssignment.max_score}.`, 'err');
+      }
       const tutorIds = key === 'courses' ? [...new Set(v.tutor_ids || [])] : null;
       if (key === 'courses') { delete v.tutor_ids; v.tutor_id = tutorIds[0] || null; }
       if (e.before) v = e.before(v);
@@ -420,6 +493,12 @@ if (!configured) {
       setBusy(ev.currentTarget, true, 'Saving');
       const r = editing ? await supabase.from(e.table).update(v).eq('id', row.id) : await supabase.from(e.table).insert(v).select('id').single();
       if (r.error) { setBusy(ev.currentTarget, false); return toast(r.error.code === '23505' ? 'That slug or value already exists.' : r.error.message, 'err'); }
+      let saveMessage = 'Saved', saveMessageType = 'ok';
+      if (key === 'submissions' && m.el.dataset.aiReviewId && v.score !== null) {
+        const { data: decision, error: reviewError } = await supabase.rpc('acknowledge_assignment_ai_review', { p_review_id:m.el.dataset.aiReviewId });
+        if (reviewError) { saveMessage = 'Grade saved, but its AI review record remains pending.'; saveMessageType = 'err'; }
+        else saveMessage = decision === 'accepted' ? 'Tutor approved the AI suggestion.' : 'Tutor adjusted and saved the AI suggestion.';
+      }
       if (key === 'courses') {
         const courseId = editing ? row.id : r.data?.id;
         const { data: current, error: lookupError } = await supabase.from('course_tutors').select('tutor_id').eq('course_id', courseId);
@@ -436,7 +515,7 @@ if (!configured) {
           if (removeError) { setBusy(ev.currentTarget, false); toast(`Course saved; some former tutor assignments remain: ${removeError.message}`, 'err'); m.close(); list(key); return; }
         }
       }
-      toast('Saved', 'ok'); m.close(); Object.keys(refCache).forEach((k) => delete refCache[k]); onSaved ? onSaved() : list(key);
+      toast(saveMessage, saveMessageType); m.close(); Object.keys(refCache).forEach((k) => delete refCache[k]); onSaved ? onSaved() : list(key);
     });
   }
 
@@ -447,107 +526,138 @@ if (!configured) {
       const [{ data: students }, sections, groups] = await Promise.all([
         supabase.rpc('get_my_course_students'),
         ids.length ? c('lessons', (q) => q.in('course_id', ids)) : Promise.resolve(0),
-        c('tutor_groups', (q) => q.eq('owner_id', me.id)),
+        c('community_groups', (q) => q.eq('is_active', true)),
       ]);
       const studentCount = new Set((students || []).map((student) => student.student_id)).size;
-      $('panel').innerHTML = `<div class="kpis"><button class="kpi lime" data-v="students"><b>${studentCount}</b><span>Enrolled students</span></button><button class="kpi" data-v="courses"><b>${ids.length}</b><span>Assigned courses</span></button><button class="kpi" data-v="builder"><b>${sections}</b><span>Course sections</span></button><button class="kpi" data-v="tutor-groups"><b>${groups}</b><span>Discussion groups</span></button></div><div class="panel"><h2>Teaching workspace</h2><div class="btn-row"><button class="btn btn-dark" data-v="builder">Build course modules</button><button class="btn btn-outline" data-v="staff-inbox">Open staff inbox</button><button class="btn btn-outline" data-v="tutor-groups">Manage course discussions</button></div></div>`;
+      $('panel').innerHTML = `<section class="dashboard-welcome"><div><span class="eyebrow">Teaching workspace</span><h2>Good to see you, ${esc((me.full_name || 'tutor').split(' ')[0])}</h2><p>Your courses, learners, and teaching tools in one place.</p></div><button class="btn btn-lime" data-v="builder">Build a course</button></section><div class="kpis"><button class="kpi lime" data-v="students"><span>Enrolled students</span><b>${studentCount}</b><small>Across your assigned courses</small></button><button class="kpi" data-v="courses"><span>Assigned courses</span><b>${ids.length}</b><small>Your teaching portfolio</small></button><button class="kpi" data-v="builder"><span>Course sections</span><b>${sections}</b><small>Lessons available to learners</small></button><button class="kpi" data-v="community-view"><span>Community groups</span><b>${groups}</b><small>Stay connected with learners</small></button></div><div class="panel dashboard-workspace"><div class="dashboard-section-head"><div><span class="dashboard-kicker">Quick access</span><h2>Teaching workspace</h2><p class="muted">Get to the tools you use most.</p></div></div><div class="dashboard-actions"><button class="dashboard-action" data-v="builder"><span class="dashboard-action-icon">${icon('book', '', 20)}</span><strong>Course builder</strong><small>Create modules and lessons</small><span class="dashboard-action-arrow">→</span></button><button class="dashboard-action" data-v="students"><span class="dashboard-action-icon">${icon('users', '', 20)}</span><strong>My students</strong><small>Review enrolled learners</small><span class="dashboard-action-arrow">→</span></button><button class="dashboard-action" data-v="community-view"><span class="dashboard-action-icon">${icon('users', '', 20)}</span><strong>Community groups</strong><small>Open learner groups</small><span class="dashboard-action-arrow">→</span></button></div></div>`;
       return;
     }
-    const [st, co, en, pend, sub, msg] = await Promise.all([c('profiles', (q) => q.eq('role', 'student')), c('courses'), c('enrollments', (q) => q.eq('status', 'active')), c('payments', (q) => q.eq('status', 'pending')), c('newsletter_subscribers'), c('contact_messages')]);
+    const auditSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const [st, co, en, pend, sub, securityResult, ticketResult] = await Promise.all([c('profiles', (q) => q.eq('role', 'student')), c('courses'), c('enrollments', (q) => q.eq('status', 'active')), c('payments', (q) => q.eq('status', 'pending')), c('newsletter_subscribers'), supabase.from('security_audit_log').select('id', { count: 'exact', head: true }).gte('created_at', auditSince), supabase.from('ticket_verification_logs').select('id', { count: 'exact', head: true }).gte('verified_at', auditSince)]);
+    const securityEvents = securityResult.error ? '—' : securityResult.count ?? 0;
+    const ticketChecks = ticketResult.error ? '—' : ticketResult.count ?? 0;
     const { data: paid } = await supabase.from('payments').select('amount').eq('status', 'success');
     const tot = (paid || []).reduce((n, p) => n + Number(p.amount), 0);
-    $('panel').innerHTML = `<div class="kpis"><button class="kpi lime" data-v="students"><b>${st}</b><span>Students</span></button><button class="kpi" data-v="courses"><b>${co}</b><span>Courses</span></button><button class="kpi" data-v="enrollments"><b>${en}</b><span>Active enrolments</span></button><button class="kpi" data-v="payments"><b>${pend}</b><span>Pending payments</span></button></div>
-    <div class="kpis"><button class="kpi" data-v="payments"><b>${money(tot)}</b><span>Verified payments</span></button><button class="kpi" data-v="subscribers"><b>${sub}</b><span>Newsletter subscribers</span></button><button class="kpi" data-v="messages"><b>${msg}</b><span>Contact messages</span></button></div>
-    <div class="panel"><h2>Quick actions</h2><div class="btn-row">${allowed.some(([k]) => k === 'courses') ? '<button class="btn btn-dark" data-v="courses">Manage courses</button>' : ''}${allowed.some(([k]) => k === 'blog') ? '<button class="btn btn-dark" data-v="blog">Write an article</button>' : ''}${allowed.some(([k]) => k === 'payments') ? '<button class="btn btn-dark" data-v="payments">Review payments</button>' : ''}${allowed.some(([k]) => k === 'lessons') ? '<button class="btn btn-dark" data-v="lessons">Add lessons</button>' : ''}</div></div>`;
+    $('panel').innerHTML = `<section class="dashboard-welcome"><div><span class="eyebrow">Platform overview</span><h2>Welcome back, ${esc((me.full_name || 'admin').split(' ')[0])}</h2><p>Here’s what’s happening across Courssins today.</p></div><div class="dashboard-overview-actions"><button class="btn btn-lime btn-sm" data-v="analytics">${icon('chart', '', 16)}System analytics</button><span class="dashboard-overview-mark" aria-hidden="true">${icon('home', '', 26)}</span></div></section><div class="dashboard-section-head"><div><span class="dashboard-kicker">At a glance</span><h2>Platform activity</h2></div></div><div class="kpis"><button class="kpi lime" data-v="students"><span>Students</span><b>${st}</b><small>Registered learners</small></button><button class="kpi" data-v="courses"><span>Courses</span><b>${co}</b><small>In your catalog</small></button><button class="kpi" data-v="enrollments"><span>Active enrolments</span><b>${en}</b><small>Currently learning</small></button><button class="kpi" data-v="payments"><span>Pending payments</span><b>${pend}</b><small>Awaiting review</small></button></div>
+    <div class="kpis dashboard-secondary-kpis"><button class="kpi" data-v="payments"><span>Verified payments</span><b>${money(tot)}</b><small>Successfully recorded</small></button><button class="kpi" data-v="subscribers"><span>Newsletter subscribers</span><b>${sub}</b><small>Community updates</small></button><button class="kpi" data-v="security_logs"><span>Security events</span><b>${securityEvents}</b><small>${securityResult.error ? 'Apply security audit migration to enable' : 'Audit events in the last 30 days'}</small></button><button class="kpi" data-v="ticket_verification_logs"><span>Ticket verifications</span><b>${ticketChecks}</b><small>${ticketResult.error ? 'Ticket audit data unavailable' : 'Verifications in the last 30 days'}</small></button></div>
+    <div class="panel dashboard-workspace"><div class="dashboard-section-head"><div><span class="dashboard-kicker">Shortcuts</span><h2>Quick actions</h2><p class="muted">Common tasks, ready when you are.</p></div></div><div class="dashboard-actions">${allowed.some(([k]) => k === 'courses') ? `<button class="dashboard-action" data-v="courses"><span class="dashboard-action-icon">${icon('book', '', 20)}</span><strong>Manage courses</strong><small>Review the course catalog</small><span class="dashboard-action-arrow">→</span></button>` : ''}${allowed.some(([k]) => k === 'blog') ? `<button class="dashboard-action" data-v="blog"><span class="dashboard-action-icon">${icon('file', '', 20)}</span><strong>Write an article</strong><small>Create a blog post</small><span class="dashboard-action-arrow">→</span></button>` : ''}${allowed.some(([k]) => k === 'payments') ? `<button class="dashboard-action" data-v="payments"><span class="dashboard-action-icon">${icon('card', '', 20)}</span><strong>Review payments</strong><small>Check recent transactions</small><span class="dashboard-action-arrow">→</span></button>` : ''}${allowed.some(([k]) => k === 'lessons') ? `<button class="dashboard-action" data-v="lessons"><span class="dashboard-action-icon">${icon('play', '', 20)}</span><strong>Add lessons</strong><small>Update course content</small><span class="dashboard-action-arrow">→</span></button>` : ''}</div></div>`;
   }
 
-  async function staffInbox(selectedId = null) {
-    messagingCleanup = await mountMessaging({ root: $('panel'), supabase, me, requestedId: selectedId || new URLSearchParams(location.hash.split('?')[1] || '').get('conversation') });
-    return;
-    const [{ data: messages, error }, { data: tutors }] = await Promise.all([
-      supabase.from('staff_messages').select('*').order('created_at', { ascending: true }).limit(300),
-      me.role === T ? Promise.resolve({ data: [] }) : supabase.from('profiles').select('id,full_name,email,role').in('role', ['tutor', 'admin', 'super_admin']).eq('is_active', true).order('full_name'),
+  async function analytics() {
+    const now = new Date();
+    const activeSince = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
+    const signupSince = analyticsRangeDays ? new Date(now.getTime() - analyticsRangeDays * 24 * 60 * 60 * 1000).toISOString() : null;
+    let signupQuery = supabase.from('profiles').select('id', { count: 'exact', head: true });
+    if (signupSince) signupQuery = signupQuery.gte('created_at', signupSince);
+    const [users, activeCount, recentSignups, courses, enrollments] = await Promise.all([
+      supabase.from('profiles').select('id,full_name,email,country,role,is_active,created_at', { count: 'exact' }).order('created_at', { ascending: false }).limit(300),
+      supabase.from('user_activity').select('user_id', { count: 'exact', head: true }).gte('last_seen_at', activeSince),
+      signupQuery,
+      supabase.from('courses').select('id', { count: 'exact', head: true }).eq('published', true),
+      supabase.from('enrollments').select('id', { count: 'exact', head: true }).eq('status', 'active'),
     ]);
-    if (error) { $('panel').innerHTML = empty('Inbox unavailable', error.message); return; }
-    const all = messages || [], byId = new Map(all.map((message) => [message.id, message]));
-    const roots = all.filter((message) => !message.parent_id).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-    const person = (id) => id === me.id ? 'You' : (tutors || []).find((t) => t.id === id)?.full_name || (tutors || []).find((t) => t.id === id)?.email || 'Staff member';
-    const conversationName = (root) => root.recipient_id ? (root.sender_id === me.id ? person(root.recipient_id) : person(root.sender_id)) : 'All tutors';
-    const active = roots.find((root) => root.id === selectedId) || roots[0] || null;
-    const thread = active ? all.filter((m) => m.id === active.id || m.parent_id === active.id).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)) : [];
-    $('panel').innerHTML = `<section class="messenger"><aside class="messenger-inbox"><header class="messenger-head"><div><h2>Messages</h2><p>Staff conversations</p></div>${myRank >= 2 ? '<button class="btn btn-lime btn-sm" id="newStaffChat">New chat</button>' : ''}</header><div class="messenger-threads">${roots.map((root) => { const last = all.filter((m) => m.id === root.id || m.parent_id === root.id).slice(-1)[0] || root; return `<button class="messenger-thread ${root.id === active?.id ? 'active' : ''}" data-open-thread="${root.id}"><span class="messenger-avatar">${esc(conversationName(root).slice(0,1).toUpperCase())}</span><span class="messenger-preview"><strong>${esc(conversationName(root))}</strong><small>${esc(person(last.sender_id))}: ${esc(last.body)}</small></span><time>${fmtDate(last.created_at, { hour:'numeric', minute:'2-digit' })}</time></button>`; }).join('') || '<div class="messenger-empty">No conversations yet.<br>Start a new chat to begin.</div>'}</div></aside><div class="messenger-chat">${active ? `<header class="messenger-head chat-head"><span class="messenger-avatar">${esc(conversationName(active).slice(0,1).toUpperCase())}</span><div><h3>${esc(conversationName(active))}</h3><p>${active.recipient_id ? 'Direct conversation' : 'Tutor announcement thread'}</p></div></header><div class="messenger-stream" id="messageStream">${thread.map((m) => `<article class="chat-bubble ${m.sender_id === me.id ? 'mine' : ''}"><strong>${esc(person(m.sender_id))}</strong><p>${esc(m.body)}</p>${m.attachment_url ? `<a href="${esc(m.attachment_url)}" target="_blank" rel="noopener">Open attachment</a>` : ''}<time>${fmtDate(m.created_at, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })}</time></article>`).join('')}</div><form id="staffMessageForm" class="messenger-compose"><textarea class="input" id="staffBody" placeholder="Write a messageâ€¦" required maxlength="5000" aria-label="Write a message"></textarea><div class="compose-actions"><input id="staffAttachment" type="url" class="input" placeholder="Attachment link (optional)"><input id="staffFile" type="file" accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx" aria-label="Attach a file"><input type="hidden" id="staffParent" value="${active.id}"><button class="btn btn-lime" type="submit">Send</button></div></form>` : '<div class="messenger-empty welcome"><h3>Your staff inbox</h3><p>Select a conversation or start a new chat.</p></div>'}</div></section>`;
-    $('panel').querySelectorAll('[data-open-thread]').forEach((button) => button.addEventListener('click', () => staffInbox(button.dataset.openThread)));
-    const messageStream = $('messageStream'); if (messageStream) messageStream.scrollTop = messageStream.scrollHeight;
-    $('newStaffChat')?.addEventListener('click', () => { const m = modal({ title: 'New staff message', body: `<div class="field"><label for="staffRecipient">Send to</label><select class="input" id="staffRecipient"><option value="">All tutors</option>${(tutors || []).filter((t) => t.role === 'tutor').map((t) => `<option value="${t.id}">${esc(t.full_name || t.email)}</option>`).join('')}</select></div><div class="field"><label for="newStaffBody">Message</label><textarea class="input" id="newStaffBody" maxlength="5000" required></textarea></div>` , actions: '<button class="btn btn-lime" id="sendNewStaff">Send message</button>' }); m.el.querySelector('#sendNewStaff').addEventListener('click', async () => { const body = m.el.querySelector('#newStaffBody').value.trim(), recipient_id = m.el.querySelector('#staffRecipient').value || null; if (!body) return toast('Write a message first.', 'err'); const { error: sendError } = await supabase.from('staff_messages').insert({ sender_id: me.id, recipient_id, body }); if (sendError) return toast(sendError.message, 'err'); m.close(); toast('Message sent', 'ok'); staffInbox(); }); });
-    $('staffMessageForm').addEventListener('submit', async (event) => { event.preventDefault(); const body = $('staffBody').value.trim(), file = $('staffFile').files[0]; let attachment_url = $('staffAttachment').value.trim() || null; if (!body && !file) return;
-      if (attachment_url && !/^https?:\/\//i.test(attachment_url)) return toast('Attachment links must begin with http:// or https://.', 'err');
-      if (file) { if (file.size > 100 * 1024 * 1024) return toast('Attachment must be 100 MB or smaller.', 'err'); const path = `tutors/${me.id}/messages/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`; const { error: uploadError } = await supabase.storage.from('media').upload(path, file, { contentType: file.type }); if (uploadError) return toast(uploadError.message, 'err'); attachment_url = supabase.storage.from('media').getPublicUrl(path).data.publicUrl; }
-      const parentId = $('staffParent').value || null; const parent = parentId ? byId.get(parentId) : null; let recipient = parent?.recipient_id ? (parent.sender_id === me.id ? parent.recipient_id : parent.sender_id) : parent ? null : null;
-      const row = { sender_id: me.id, recipient_id: recipient, parent_id: parentId, body: body || 'Shared an attachment', attachment_url };
-      const { error: sendError } = await supabase.from('staff_messages').insert(row); if (sendError) return toast(sendError.message, 'err'); toast('Message sent', 'ok'); staffInbox();
+    const userRows = (users.data || []).slice(0, 100);
+    const userIds = userRows.map((user) => user.id);
+    const latestActivity = userIds.length
+      ? await supabase.from('user_activity').select('user_id,last_seen_at').in('user_id', userIds)
+      : { data: [], error: null };
+    const queryResults = [
+      ['accounts', users], ['live user count', activeCount], ['recent activity', latestActivity],
+      ['new accounts', recentSignups], ['courses', courses], ['enrolments', enrollments],
+    ];
+    queryResults.forEach(([label, result]) => {
+      if (result.error) console.warn(`[courssins] Analytics ${label} query failed:`, result.error.code || 'request_failed');
     });
+    if (users.error) {
+      $('panel').innerHTML = empty('Account analytics unavailable', 'We could not load user accounts. Confirm that your account has administrator access and that the analytics migrations are applied.');
+      return;
+    }
+
+    const activityUnavailable = Boolean(activeCount.error || latestActivity.error);
+    const lastSeen = new Map((latestActivity.data || []).map((activity) => [activity.user_id, activity.last_seen_at]));
+    const activeCutoff = now.getTime() - 5 * 60 * 1000;
+    const userActivityUnavailable = Boolean(latestActivity.error);
+    const countLabel = (result) => result.error ? '—' : (result.count || 0).toLocaleString();
+    const countDetail = (result, detail) => result.error ? 'Data temporarily unavailable' : detail;
+    const roleOptions = [['all', 'All roles'], ['student', 'Students'], ['tutor', 'Tutors'], ['admin', 'Admins'], ['super_admin', 'Super admins']];
+    const statusOptions = [['all', 'All account statuses'], ['active', 'Active'], ['disabled', 'Disabled']];
+    const selected = (value, current) => value === current ? 'selected' : '';
+    $('panel').innerHTML = `<section class="analytics-hero"><div><span class="dashboard-kicker">System analytics</span><h2>Know what is happening across your learning platform.</h2><p>Live activity is based on signed-in accounts seen within the last five minutes. Metrics refresh every minute.</p></div><div class="analytics-hero-actions"><label class="analytics-control"><span>Reporting period</span><select class="input" id="analyticsPeriod"><option value="7" ${selected('7', String(analyticsRangeDays))}>Last 7 days</option><option value="30" ${selected('30', String(analyticsRangeDays))}>Last 30 days</option><option value="90" ${selected('90', String(analyticsRangeDays))}>Last 90 days</option><option value="all" ${selected('all', analyticsRangeDays ? String(analyticsRangeDays) : 'all')}>All time</option></select></label><button class="btn btn-lime btn-sm" type="button" data-analytics-refresh>${icon('refresh', '', 16)}Refresh</button></div></section>
+      ${activityUnavailable ? '<div class="alert info analytics-data-notice">Live activity is not available. Apply the system analytics activity migration and verify administrator access; account and course totals remain available.</div>' : ''}
+      <div class="kpis analytics-kpis">
+        <article class="kpi"><span>Registered users</span><b>${(users.count ?? (users.data || []).length).toLocaleString()}</b><small>All platform accounts</small></article>
+        <article class="kpi lime analytics-live-kpi"><span><i aria-hidden="true"></i>Live users</span><b>${activeCount.error ? '—' : (activeCount.count || 0).toLocaleString()}</b><small>${activeCount.error ? 'Live count unavailable' : 'Active in the last five minutes'}</small></article>
+        <article class="kpi"><span>New accounts</span><b>${countLabel(recentSignups)}</b><small>${countDetail(recentSignups, analyticsRangeDays ? `Created in the last ${analyticsRangeDays} days` : 'Created since launch')}</small></article>
+        <article class="kpi"><span>Published courses</span><b>${countLabel(courses)}</b><small>${countDetail(courses, 'Available in the catalogue')}</small></article>
+        <article class="kpi"><span>Active enrolments</span><b>${countLabel(enrollments)}</b><small>${countDetail(enrollments, 'Currently active')}</small></article>
+      </div>
+      <section class="panel analytics-users"><div class="dashboard-section-head"><div><span class="dashboard-kicker">Account activity</span><h2>Users and recent activity</h2><p class="muted">Showing the latest ${userRows.length} accounts. Search and filters stay in this browser.</p></div></div>
+        <div class="analytics-filters"><label class="analytics-control analytics-search"><span>Search accounts</span><input class="input" type="search" id="analyticsSearch" value="${esc(analyticsSearchTerm)}" placeholder="Name, email or country"></label><label class="analytics-control"><span>Role</span><select class="input" id="analyticsRoleFilter">${roleOptions.map(([value, label]) => `<option value="${value}" ${selected(value, analyticsRoleFilter)}>${label}</option>`).join('')}</select></label><label class="analytics-control"><span>Status</span><select class="input" id="analyticsStatusFilter">${statusOptions.map(([value, label]) => `<option value="${value}" ${selected(value, analyticsStatusFilter)}>${label}</option>`).join('')}</select></label></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th>Name</th><th>Email</th><th>Country on account</th><th>Role</th><th>Joined</th><th>Last active</th><th>Status</th></tr></thead><tbody id="analyticsUserRows">${userRows.map((user) => {
+          const seen = lastSeen.get(user.id);
+          const live = !userActivityUnavailable && user.is_active && seen && new Date(seen).getTime() >= activeCutoff;
+          const role = user.role || 'student';
+          const accountStatus = user.is_active ? 'active' : 'disabled';
+          const activityLabel = userActivityUnavailable ? 'Unavailable' : seen ? fmtDate(seen) : 'Not recorded';
+          const statusLabel = !user.is_active ? 'Disabled' : userActivityUnavailable ? 'Unavailable' : live ? 'Live now' : 'Inactive';
+          return `<tr data-role="${esc(role)}" data-status="${accountStatus}"><td>${esc(user.full_name || 'Unnamed account')}</td><td>${esc(user.email || '—')}</td><td>${esc(user.country || '—')}</td><td>${esc(role.replace('_', ' '))}</td><td>${esc(fmtDate(user.created_at))}</td><td>${esc(activityLabel)}</td><td><span class="analytics-status ${live ? 'is-live' : ''}">${esc(statusLabel)}</span></td></tr>`;
+        }).join('') || '<tr><td colspan="7">No user accounts found.</td></tr>'}</tbody></table></div>
+        <p class="analytics-privacy">Country is the value supplied in the user’s account. This dashboard does not collect or display IP addresses.</p>
+      </section>`;
+    const applyAnalyticsFilters = () => {
+      const term = analyticsSearchTerm.trim().toLowerCase();
+      $('analyticsUserRows').querySelectorAll('tr[data-role]').forEach((row) => {
+        row.hidden = (analyticsRoleFilter !== 'all' && row.dataset.role !== analyticsRoleFilter)
+          || (analyticsStatusFilter !== 'all' && row.dataset.status !== analyticsStatusFilter)
+          || (term && !row.textContent.toLowerCase().includes(term));
+      });
+    };
+    $('analyticsSearch').addEventListener('input', (event) => {
+      analyticsSearchTerm = event.currentTarget.value;
+      applyAnalyticsFilters();
+    });
+    $('analyticsRoleFilter').addEventListener('change', (event) => {
+      analyticsRoleFilter = event.currentTarget.value;
+      applyAnalyticsFilters();
+    });
+    $('analyticsStatusFilter').addEventListener('change', (event) => {
+      analyticsStatusFilter = event.currentTarget.value;
+      applyAnalyticsFilters();
+    });
+    $('analyticsPeriod').addEventListener('change', (event) => {
+      analyticsRangeDays = event.currentTarget.value === 'all' ? 0 : Number(event.currentTarget.value);
+      go('analytics');
+    });
+    applyAnalyticsFilters();
+    document.querySelector('[data-analytics-refresh]').addEventListener('click', () => go('analytics'));
   }
 
-  async function tutorGroups(groupId) {
-    activeTutorGroupId = groupId || null;
-    if (tutorGroupChannel) { supabase.removeChannel(tutorGroupChannel); tutorGroupChannel = null; }
-    if (tutorGroupPresence) { clearTimeout(tutorTypingTimer); tutorGroupPresence.stop(); tutorGroupPresence = null; }
-    const [courseIds, groupResult] = await Promise.all([assignedCourseIds(), supabase.from('tutor_groups').select('*').eq('owner_id', me.id).order('created_at', { ascending: false })]);
-    const groups = groupResult.data || []; const { data: courses } = courseIds.length ? await supabase.from('courses').select('id,title').in('id', courseIds) : { data: [] };
-    $('panel').innerHTML = `<div class="panel"><div class="tools"><div class="grow"><h2>Course discussions</h2><p class="muted">Chat with enrolled students and share assignments or course updates.</p></div><button class="btn btn-lime" id="newTutorGroup">${icon('plus', '', 16)}Create group</button></div><div class="course-chat-picker">${groups.map((g) => `<button class="btn ${g.id === groupId ? 'btn-dark' : 'btn-outline'} btn-sm" data-group="${g.id}">${esc(g.title)}</button>`).join('') || '<p class="muted">Create a group for one of your assigned courses to begin.</p>'}</div></div>`;
-    $('newTutorGroup')?.addEventListener('click', () => { const m = modal({ title: 'Create course group', body: `<form id="newGroupForm"><div class="field"><label for="groupCourse">Assigned course</label><select class="input" id="groupCourse">${(courses || []).map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join('')}</select></div><div class="field"><label for="groupTitle">Group name</label><input class="input" id="groupTitle" required maxlength="160"></div></form>`, actions: '<button class="btn btn-lime" id="createGroup">Create</button>' });
-      m.el.querySelector('#createGroup').addEventListener('click', async () => { const title = m.el.querySelector('#groupTitle').value.trim(), course_id = m.el.querySelector('#groupCourse').value; if (!course_id || title.length < 2) return toast('Choose a course and enter a group name.', 'err'); const { error } = await supabase.from('tutor_groups').insert({ course_id, owner_id: me.id, title }); if (error) return toast(error.message, 'err'); m.close(); tutorGroups(); }); });
-    $('panel').querySelectorAll('[data-group]').forEach((button) => button.addEventListener('click', () => tutorGroups(button.dataset.group)));
-    if (!groupId) return;
-    const group = groups.find((g) => g.id === groupId); if (!group) return;
-    const { data: posts } = await supabase.from('tutor_group_posts').select('*').eq('group_id', group.id).order('created_at');
-    const authorName = (post) => post.author_id === me.id ? 'You' : post.author_name || 'Course member';
-    $('panel').insertAdjacentHTML('beforeend', `<section class="panel discussion-panel"><header class="discussion-head"><span class="messenger-avatar">${esc(group.title.slice(0,1).toUpperCase())}</span><div class="discussion-heading-copy"><h3>${esc(group.title)}</h3><p class="muted">Tutor and student chat</p><small class="group-online-count" id="tutorGroupCount">Checking members…</small></div><button class="btn btn-outline btn-sm group-info-toggle" id="tutorGroupInfoToggle" type="button" aria-expanded="false">${icon('users', '', 16)} Group info</button></header><aside class="group-info-menu" id="tutorGroupInfoMenu" hidden><div class="group-info-title"><strong>Group members</strong><button class="icon-btn" id="tutorGroupInfoClose" type="button" aria-label="Close group info">${icon('x', '', 16)}</button></div><ul class="group-member-list" id="tutorGroupMembers"><li class="muted">Loading members…</li></ul></aside><div class="discussion-stream" id="tutorChatStream">${(posts || []).map((p) => `<article class="chat-bubble discussion-bubble ${p.author_id === me.id && p.post_type === 'message' ? 'mine' : ''}" data-chat-message="${p.id}"><strong>${esc(authorName(p))}</strong><span class="badge">${p.post_type === 'assignment' ? 'Assignment' : 'Message'}</span>${p.title ? `<h4 style="margin-top:8px">${esc(p.title)}</h4>` : ''}<p>${esc(p.body)}</p>${p.attachment_url ? `<a href="${esc(p.attachment_url)}" target="_blank" rel="noopener">Open attachment</a>` : ''}<time>${fmtDate(p.created_at)}</time></article>`).join('') || '<p class="muted">No messages yet. Start the conversation.</p>'}<div class="chat-typing" id="tutorGroupTyping" aria-live="polite" hidden></div></div><form id="groupPostForm" class="tutor-chat-compose"><div class="field"><label for="groupPostType">Post type</label><select class="input" id="groupPostType"><option value="message">Message</option><option value="assignment">Assignment or project (students can react; submissions go to Assignments)</option></select></div><div class="field"><label for="groupPostTitle">Assignment heading (optional for messages)</label><input class="input" id="groupPostTitle" maxlength="160"></div><div class="field"><label for="groupPostBody">Instructions or message</label><textarea class="input" id="groupPostBody" maxlength="5000"></textarea></div><label class="check"><input id="groupPostProject" type="checkbox"> This is a project that must be tutor-checked before certificate</label><div class="field"><label for="groupPostDue">Submission deadline</label><input class="input" id="groupPostDue" type="datetime-local"></div><div class="field"><label for="groupPostLink">Media or assignment link</label><input class="input" id="groupPostLink" type="url" placeholder="https://"></div><div class="field"><label for="groupPostFile">Upload media / assignment (optional)</label><input class="input" id="groupPostFile" type="file" accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx"></div><button class="btn btn-lime" type="submit">Post to group</button></form></section>`);
-    const tutorChatStream = $('tutorChatStream'); if (tutorChatStream) tutorChatStream.scrollTop = tutorChatStream.scrollHeight;
-    let groupMembers = [], groupPresence = {};
-    const paintMembers = () => renderGroupMembers(groupMembers, groupPresence, $('tutorGroupMembers'), (total, online) => { const count = $('tutorGroupCount'); if (count) count.textContent = `${online} online · ${total} members`; });
-    let presenceConnection;
-    presenceConnection = joinGroupPresence(supabase, group.id, me, (presence) => { if (activeTutorGroupId !== group.id || (tutorGroupPresence && tutorGroupPresence !== presenceConnection)) return; const wasOnline = Object.values(groupPresence).flat().filter((member) => member.user_id).map((member) => member.user_id).sort().join(','); const isOnline = Object.values(presence).flat().filter((member) => member.user_id).map((member) => member.user_id).sort().join(','); groupPresence = presence; paintMembers(); renderTypingIndicator($('tutorGroupTyping'), presence, me); if (wasOnline !== isOnline && !$('tutorGroupInfoMenu')?.hidden) loadGroupMembers(supabase, group.id).then(({ members }) => { if (tutorGroupPresence !== presenceConnection || activeTutorGroupId !== group.id || !members) return; groupMembers = members; paintMembers(); }); }); tutorGroupPresence = presenceConnection;
-    loadGroupMembers(supabase, group.id).then(({ members, error }) => { if (activeTutorGroupId !== group.id || tutorGroupPresence !== presenceConnection) return; if (error) { $('tutorGroupMembers').innerHTML = `<li class="muted">${esc(error.message)}</li>`; return; } groupMembers = members; paintMembers(); });
-    $('tutorGroupInfoToggle').addEventListener('click', () => { const menu = $('tutorGroupInfoMenu'), open = menu.hidden; menu.hidden = !open; $('tutorGroupInfoToggle').setAttribute('aria-expanded', String(open)); if (open) paintMembers(); });
-    $('tutorGroupInfoClose').addEventListener('click', () => { $('tutorGroupInfoMenu').hidden = true; $('tutorGroupInfoToggle').setAttribute('aria-expanded', 'false'); });
-    $('groupPostBody').addEventListener('input', () => { if ($('groupPostType').value !== 'message' || !$('groupPostBody').value.trim()) { clearTimeout(tutorTypingTimer); tutorGroupPresence.trackTyping(false); return; } clearTimeout(tutorTypingTimer); tutorGroupPresence.trackTyping(true); tutorTypingTimer = setTimeout(() => tutorGroupPresence?.trackTyping(false), 1300); });
-    $('groupPostBody').addEventListener('focusout', () => { clearTimeout(tutorTypingTimer); tutorGroupPresence?.trackTyping(false); });
-    $('groupPostType').addEventListener('change', () => { if ($('groupPostType').value !== 'message') { clearTimeout(tutorTypingTimer); tutorGroupPresence?.trackTyping(false); } });
-    tutorGroupChannel = supabase.channel(`tutor-course-chat-${group.id}`, { config: { private: true } }).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tutor_group_posts', filter: `group_id=eq.${group.id}` }, async ({ new: post }) => {
-      if (post.group_id !== group.id) return; const stream = $('tutorChatStream'); if (!stream || stream.querySelector(`[data-chat-message="${post.id}"]`)) return;
-      const nearBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 100;
-      const bubble = document.createElement('article'); bubble.className = `chat-bubble discussion-bubble ${post.author_id === me.id && post.post_type === 'message' ? 'mine' : ''}`; bubble.dataset.chatMessage = post.id;
-      bubble.innerHTML = `<strong>${esc(post.author_id === me.id ? 'You' : post.author_name || 'Course member')}</strong><span class="badge">${post.post_type === 'assignment' ? 'Assignment' : 'Message'}</span>${post.title ? `<h4 style="margin-top:8px">${esc(post.title)}</h4>` : ''}<p>${esc(post.body)}</p>${post.attachment_url ? `<a href="${esc(post.attachment_url)}" target="_blank" rel="noopener">Open attachment</a>` : ''}<time>${fmtDate(post.created_at)}</time>`;
-      stream.querySelector('.muted')?.remove(); stream.append(bubble); if (nearBottom) stream.scrollTop = stream.scrollHeight;
-    }).subscribe();
-    $('groupPostForm').addEventListener('submit', async (event) => { event.preventDefault(); clearTimeout(tutorTypingTimer); tutorGroupPresence?.trackTyping(false); const body = $('groupPostBody').value.trim(), title = $('groupPostTitle').value.trim(), file = $('groupPostFile').files[0], postType = $('groupPostType').value, isProject = $('groupPostProject').checked, dueValue = $('groupPostDue').value; let attachment_url = $('groupPostLink').value.trim() || null; if (!body && !file) return toast('Add a message or file.', 'err'); if (postType === 'assignment' && title.length < 2) return toast('Add an assignment heading.', 'err'); if (isProject && postType !== 'assignment') return toast('Projects must be posted as assignments.', 'err'); if (attachment_url && !/^https?:\/\//i.test(attachment_url)) return toast('Attachment links must begin with https:// or http://.', 'err'); if (file) { if (file.size > 100 * 1024 * 1024) return toast('Attachment must be 100 MB or smaller.', 'err'); const path = `tutors/${me.id}/groups/${group.id}/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`; const { error: uploadError } = await supabase.storage.from('media').upload(path, file, { contentType: file.type }); if (uploadError) return toast(uploadError.message, 'err'); attachment_url = supabase.storage.from('media').getPublicUrl(path).data.publicUrl; }
-      if (postType === 'assignment') { const { error } = await supabase.rpc('post_tutor_group_assignment', { p_group: group.id, p_title: title, p_instructions: body, p_attachment_url: attachment_url, p_is_project: isProject, p_due_at: dueValue ? new Date(dueValue).toISOString() : null }); if (error) return toast(error.message, 'err'); toast('Assignment posted and added to student Assignments.', 'ok'); }
-      else { const { error } = await supabase.from('tutor_group_posts').insert({ group_id: group.id, author_id: me.id, post_type: 'message', title: title || null, body: body || 'Shared an attachment', attachment_url }); if (error) return toast(error.message, 'err'); }
-      tutorGroups(group.id); });
+  async function communityBrowse() {
+    const { data, error } = await supabase.from('community_groups').select('id,title,description,category,platform,invite_url,image_url,course:courses(title)').eq('is_active',true).order('sort_order').order('title');
+    if (error) { $('panel').innerHTML = empty('Community groups unavailable','We could not load active community groups.'); return; }
+    $('panel').innerHTML = data?.length ? `<div class="dashboard-section-head"><div><span class="dashboard-kicker">Learner community</span><h2>Community groups</h2><p class="muted">Share these official WhatsApp and Telegram groups with your learners.</p></div></div><div class="community-card-grid">${data.map((group) => `<article class="community-card">${group.image_url ? `<img src="${esc(group.image_url)}" alt="" loading="lazy">` : `<div class="community-card-mark">${icon('users','',24)}</div>`}<span class="chip">${esc(group.category)}</span><h3>${esc(group.title)}</h3><p>${esc(group.description)}</p><small>${group.course?.title ? `For ${esc(group.course.title)}` : 'Open to all learners'}</small><a class="btn btn-lime btn-sm" href="${esc(group.invite_url)}" target="_blank" rel="noopener noreferrer">Join on ${group.platform === 'whatsapp' ? 'WhatsApp' : 'Telegram'} ${icon('external','',15)}</a></article>`).join('')}</div>` : empty('No active groups yet','Community groups appear here after an administrator adds them.');
   }
 
-  async function studentIdDirectory() {
-    const certificateSettings = (await getSettings()).certificate || {};
-    const signatureUrl = certificateSettings.signature_url || '';
-    const { data: cards, error } = await supabase.from('student_id_cards').select('id,user_id,course_id,course:courses(title),card_number,issue_year,issued_at,status,revoked_reason').order('issued_at', { ascending: false });
-    if (error) return void ($('panel').innerHTML = empty('Student cards unavailable', error.message));
-    const ids = (cards || []).map((card) => card.user_id);
-    const { data: profiles } = ids.length ? await supabase.from('profiles').select('id,full_name,email,phone,address,avatar_url').in('id', ids) : { data: [] };
-    const profileMap = new Map((profiles || []).map((profile) => [profile.id, profile]));
-    $('panel').innerHTML = `<div class="panel"><h2>Student ID cards</h2><div class="list">${(cards || []).map((card) => { const p = profileMap.get(card.user_id) || {}; const xml = (value) => String(value || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]); const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540"><rect width="900" height="540" rx="28" fill="#f9fbf5"/><rect width="900" height="90" rx="28" fill="#17212b"/><text x="30" y="58" fill="white" font-family="Arial" font-size="28">COURSSINS TECHNOLOGY INSTITUTE Â· STUDENT</text>${p.avatar_url ? `<image href="${xml(p.avatar_url)}" x="34" y="120" width="160" height="190" preserveAspectRatio="xMidYMid slice"/>` : '<rect x="34" y="120" width="160" height="190" fill="#d9e2e8"/>'}<text x="230" y="160" font-family="Arial" font-size="32" font-weight="700">${xml(p.full_name)}</text><text x="230" y="210" font-family="Arial" font-size="20">${xml(p.email)}</text><text x="230" y="250" font-family="Arial" font-size="20">${xml(p.phone)}</text><text x="230" y="290" font-family="Arial" font-size="20">${xml(p.address)}</text><path d="M34 380H866" stroke="#d7ded4"/><text x="34" y="435" font-family="Arial" font-size="24">${xml(card.card_number)} Â· Issued ${fmtDate(card.issued_at)} Â· ${xml(card.status.toUpperCase())}</text><text x="34" y="470" font-family="Arial" font-size="18">Course: ${xml(card.course?.title || "No course assigned")}</text>${signatureUrl ? `<image href="${xml(signatureUrl)}" x="680" y="455" width="150" height="42" preserveAspectRatio="xMidYMid meet"/>` : ""}<path d="M680 500H850" stroke="#17212b"/><text x="680" y="520" font-family="Arial" font-size="13">Abdulmannan Sulayman - Director of Studies</text></svg>`; const href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })); return `<div class="list-item"><div class="grow"><strong>${esc(p.full_name || 'Student')}</strong><p class="muted">${esc(p.email || '')} Â· ${esc(card.card_number)}</p><span class="badge ${card.status === 'valid' ? 'ok' : 'err'}">${card.status}</span>${card.revoked_reason ? `<p class="muted">${esc(card.revoked_reason)}</p>` : ''}</div><a class="btn btn-outline btn-sm" href="${href}" download="${esc(card.card_number)}.svg">Download image</a><button class="btn btn-ghost btn-sm" data-card-toggle="${card.id}" data-status="${card.status}">${card.status === 'valid' ? 'Revoke' : 'Restore'}</button></div>`; }).join('') || '<p class="muted">No student cards yet.</p>'}</div></div>`;
-    const { data: staffCards } = await supabase.from('staff_id_cards').select('id,user_id,card_number,issue_year,issued_at,status,revoked_reason').order('issued_at', { ascending: false });
-    const staffIds = (staffCards || []).map((card) => card.user_id); const { data: staffProfiles } = staffIds.length ? await supabase.from('profiles').select('id,full_name,email,phone,address,avatar_url,role').in('id', staffIds) : { data: [] };
-    const staffMap = new Map((staffProfiles || []).map((profile) => [profile.id, profile]));
-    $('panel').insertAdjacentHTML('beforeend', `<div class="panel"><h2>Staff ID cards</h2><div class="list">${(staffCards || []).map((card) => { const p = staffMap.get(card.user_id) || {}; const xml = (value) => String(value || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]); const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540"><rect width="900" height="540" rx="28" fill="#f9fbf5"/><rect width="900" height="90" rx="28" fill="#17212b"/><text x="30" y="58" fill="white" font-family="Arial" font-size="28">COURSSINS TECHNOLOGY INSTITUTE Â· STAFF</text>${p.avatar_url ? `<image href="${xml(p.avatar_url)}" x="34" y="120" width="160" height="190" preserveAspectRatio="xMidYMid slice"/>` : '<rect x="34" y="120" width="160" height="190" fill="#d9e2e8"/>'}<text x="230" y="160" font-family="Arial" font-size="32" font-weight="700">${xml(p.full_name)}</text><text x="230" y="210" font-family="Arial" font-size="20">${xml(p.role)}</text><text x="230" y="250" font-family="Arial" font-size="20">${xml(p.email)}</text><text x="230" y="290" font-family="Arial" font-size="20">${xml(p.phone)}</text><text x="230" y="330" font-family="Arial" font-size="20">${xml(p.address)}</text><path d="M34 380H866" stroke="#d7ded4"/><text x="34" y="435" font-family="Arial" font-size="24">${xml(card.card_number)} Â· ${xml(card.issue_year)} Â· ${xml(card.status.toUpperCase())}</text><text x="34" y="470" font-family="Arial" font-size="18">Role: ${xml(p.role)}</text>${signatureUrl ? `<image href="${xml(signatureUrl)}" x="680" y="455" width="150" height="42" preserveAspectRatio="xMidYMid meet"/>` : ""}<path d="M680 500H850" stroke="#17212b"/><text x="680" y="520" font-family="Arial" font-size="13">Abdulmannan Sulayman - Director of Studies</text></svg>`; const href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })); return `<div class="list-item"><div class="grow"><strong>${esc(p.full_name || 'Staff')}</strong><p class="muted">${esc(p.role || '')} Â· ${esc(card.card_number)}</p><span class="badge ${card.status === 'valid' ? 'ok' : 'err'}">${card.status}</span></div><a class="btn btn-outline btn-sm" href="${href}" download="${esc(card.card_number)}.svg">Download image</a><button class="btn btn-ghost btn-sm" data-staff-card-toggle="${card.id}" data-status="${card.status}">${card.status === 'valid' ? 'Revoke' : 'Restore'}</button></div>`; }).join('') || '<p class="muted">No staff cards yet.</p>'}</div></div>`);
-    $('panel').querySelectorAll('[data-card-toggle]').forEach((button) => button.addEventListener('click', async () => { const status = button.dataset.status === 'valid' ? 'revoked' : 'valid'; const revoked_reason = status === 'revoked' ? prompt('Reason for revoking this card?') || 'Revoked by administrator' : null; const { error: updateError } = await supabase.from('student_id_cards').update({ status, revoked_reason, revoked_at: status === 'revoked' ? new Date().toISOString() : null }).eq('id', button.dataset.cardToggle); if (updateError) return toast(updateError.message, 'err'); studentIdDirectory(); }));
-    $('panel').querySelectorAll('[data-staff-card-toggle]').forEach((button) => button.addEventListener('click', async () => { const status = button.dataset.status === 'valid' ? 'revoked' : 'valid'; const revoked_reason = status === 'revoked' ? prompt('Reason for revoking this card?') || 'Revoked by administrator' : null; const { error: updateError } = await supabase.from('staff_id_cards').update({ status, revoked_reason }).eq('id', button.dataset.staffCardToggle); if (updateError) return toast(updateError.message, 'err'); studentIdDirectory(); }));
+  async function aiConfiguration() {
+    const data = await requestGroqAi({action:'admin_status'});
+    const prov = data.providers || { groq:{ configured:data.configured, model:data.model }, gemini:{ configured:false, model:'' } };
+    const state = (p) => p.configured ? 'Key present' : 'Not set';
+    const order = (data.active_order || []).map((n) => n === 'groq' ? 'Groq' : 'Gemini').join(' → ') || 'None configured';
+    $('panel').innerHTML = `<section class="panel ai-admin"><span class="dashboard-kicker">AI · server configuration</span><h2>AI configuration</h2><p class="muted">API keys stay in Supabase Edge Function secrets and are never returned to this dashboard.</p><div class="kpis"><article class="kpi ${data.configured ? 'lime' : ''}"><span>Gateway</span><b>${data.configured ? 'Ready' : 'Needs setup'}</b><small>Provider order: ${esc(order)}</small></article><article class="kpi ${prov.groq.configured ? 'lime' : ''}"><span>Groq</span><b>${state(prov.groq)}</b><small>${esc(prov.groq.model || '')}</small></article><article class="kpi ${prov.gemini.configured ? 'lime' : ''}"><span>Google Gemini</span><b>${state(prov.gemini)}</b><small>${esc(prov.gemini.model || '')}</small></article><article class="kpi"><span>Limits</span><b>${data.daily_limits.per_user}/day</b><small>Per account · ${data.daily_limits.platform}/day platform</small></article></div><div class="ai-notice">With <code>AI_PROVIDER=auto</code> the gateway tries Groq first and falls back to Gemini if Groq is rate-limited or fails. Set <code>AI_PROVIDER=gemini</code> or <code>groq</code> to force one.</div><p class="hint">Supabase Edge Function secrets: <code>GROQ_API_KEY</code>, <code>GROQ_MODEL</code>, <code>GEMINI_API_KEY</code>, <code>GEMINI_MODEL</code> (default gemini-2.5-flash), <code>AI_PROVIDER</code>. Redeploy the <code>groq-ai</code> function after changing them.</p><button class="btn btn-outline" data-v="ai-usage">View usage monitoring</button></section>`;
+  }
+
+  async function aiUsage() {
+    const data = await requestGroqAi({action:'admin_status'});
+    const { data: days } = await supabase.from('ai_platform_usage_daily').select('usage_date,request_count,input_tokens,output_tokens,reserved_tokens').order('usage_date',{ascending:false}).limit(30);
+    $('panel').innerHTML = `<section class="panel ai-admin"><div class="dashboard-section-head"><div><span class="dashboard-kicker">AI</span><h2>AI usage monitoring</h2><p class="muted">Daily requests, token consumption, and recent activity.</p></div><button class="btn btn-outline btn-sm" data-v="ai-config">AI configuration</button></div><div class="kpis"><article class="kpi lime"><span>Requests today</span><b>${data.today.request_count}</b><small>${data.daily_limits.platform} daily app limit</small></article><article class="kpi"><span>Input tokens today</span><b>${Number(data.today.input_tokens).toLocaleString()}</b><small>Measured from provider usage</small></article><article class="kpi"><span>Output tokens today</span><b>${Number(data.today.output_tokens).toLocaleString()}</b><small>Measured from provider usage</small></article><article class="kpi"><span>All requests</span><b>${data.total_requests.toLocaleString()}</b><small>Successful and failed attempts</small></article></div><h3>Recent activity</h3><div class="table-wrap"><table class="data"><thead><tr><th>Time (UTC)</th><th>Account</th><th>Action</th><th>Status</th><th>Tokens</th></tr></thead><tbody>${data.recent.map((row) => `<tr><td>${esc(new Date(row.created_at).toLocaleString('en-GB',{timeZone:'UTC'}))}</td><td>${esc(row.user_id.slice(0,8))}…</td><td>${esc(row.action)}</td><td>${esc(row.status)}</td><td>${Number(row.input_tokens+row.output_tokens).toLocaleString()}</td></tr>`).join('') || '<tr><td colspan="5">No AI requests yet.</td></tr>'}</tbody></table></div><h3 style="margin-top:24px">Daily totals</h3><div class="table-wrap"><table class="data"><thead><tr><th>Date (UTC)</th><th>Requests</th><th>Input tokens</th><th>Output tokens</th></tr></thead><tbody>${(days || []).map((row) => `<tr><td>${esc(row.usage_date)}</td><td>${row.request_count}</td><td>${Number(row.input_tokens).toLocaleString()}</td><td>${Number(row.output_tokens).toLocaleString()}</td></tr>`).join('') || '<tr><td colspan="4">No usage records yet.</td></tr>'}</tbody></table></div></section>`;
   }
 
   const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o) ?? '';
   const put = (o, p, v) => { const ks = p.split('.'); ks.slice(0, -1).reduce((a, k) => (a[k] ||= {}), o)[ks.at(-1)] = v; };
   async function site() {
     const S = await getSettings();
+    const { data: homepageVideoRows, error: homepageVideosError } = await supabase.from('homepage_videos').select('id,title,video_url,media_path,published,position').order('position');
+    if (homepageVideosError) console.warn('[courssins] Homepage video list unavailable:', homepageVideosError.code || 'request_failed');
     $('panel').innerHTML = `<p class="muted" style="margin-bottom:16px;max-width:70ch">Edit what visitors see on the homepage, footer and certificates. Changes are live as soon as you save.</p>` + SITE_SPEC.map((sec) => {
       const cur = S[sec.key] || (sec.key === 'certificate' ? { organisation: 'Courssins Technology Institute', signatory_name: 'Abdulmannan Sulayman', signatory: 'Director of Studies' } : {});
       let inner = '';
@@ -558,8 +668,18 @@ if (!configured) {
     const hero = S.hero || {};
     const heroImages = Array.isArray(hero.images) ? hero.images : hero.image_url ? [hero.image_url] : [];
     $('panel').insertAdjacentHTML('beforeend', `<form class="panel" id="heroSlidesForm"><h2>Hero banner slides</h2><div class="field"><label for="heroSlides">Slide image URLs, one per line</label><textarea class="input" id="heroSlides" style="min-height:120px">${esc(heroImages.join('\n'))}</textarea></div><div class="field"><label class="btn btn-ghost" style="width:max-content">${icon('upload', '', 16)}Upload images<input type="file" id="heroSlideUpload" accept="image/*" multiple hidden></label><span class="hint">Images are uploaded to the public media bucket and rotate in the homepage banner.</span></div><button class="btn btn-dark" type="submit">Save banner slides</button></form>`);
+    const homeVideoRow = (item = {}) => `<div class="list-item homepage-video-row" data-home-video-row data-home-video-path="${esc(item.media_path || '')}">
+      <div class="grow"><div class="field"><label>Video title</label><input class="input" maxlength="120" data-home-video-title value="${esc(item.title || '')}"></div>
+      <div class="field"><label>MP4 or supported video URL</label><input class="input" type="url" maxlength="2048" data-home-video-url value="${esc(item.video_url || '')}" placeholder="https://..."></div>
+      <div class="row-2"><label class="btn btn-ghost" style="width:max-content">${icon('upload', '', 16)}Upload MP4<input type="file" accept="video/mp4,.mp4" data-home-video-file hidden></label>
+      <label class="check"><input type="checkbox" data-home-video-published ${item.published ? 'checked' : ''}> Published on homepage</label></div></div>
+      <button class="btn btn-outline btn-sm" type="button" data-home-video-remove aria-label="Remove video">Remove</button></div>`;
+    $('panel').insertAdjacentHTML('beforeend', `${homepageVideosError ? '<div class="alert err">Homepage video management is unavailable. Apply the homepage video publishing migration, then reload this page.</div>' : ''}
+      <form class="panel" id="homepageVideosForm"><h2>Homepage videos and updates</h2><p class="muted">Publish up to 12 items; all published items appear on the homepage. Supports MP4 uploads, YouTube, Instagram, Facebook, TikTok, X, and Vimeo HTTPS URLs.</p>
+      <div id="homepageVideoRows">${(homepageVideoRows || []).map(homeVideoRow).join('')}</div>
+      <div class="btn-row"><button class="btn btn-outline" type="button" id="homepageVideoAdd" ${homepageVideosError ? 'disabled' : ''}>Add video</button><button class="btn btn-dark" type="submit" ${homepageVideosError ? 'disabled' : ''}>Save homepage videos</button></div></form>`);
     const homeSections = [
-      ['stats', 'Statistics'], ['talent', 'How we teach'], ['why', 'Why Courssins'], ['courses', 'Featured courses'],
+      ['stats', 'Statistics'], ['talent', 'How we teach'], ['why', 'Why Courssins'], ['courses', 'Featured courses'], ['videos', 'Videos and updates'],
       ['tutors', 'Tutors'], ['testimonials', 'Testimonials'], ['blog', 'Latest articles'], ['membership', 'Newsletter'],
     ];
     const sectionValues = new Map((Array.isArray(S.home_sections) ? S.home_sections : []).map((item) => [item.key, item]));
@@ -586,6 +706,65 @@ if (!configured) {
       setBusy(btn, false);
       if (error) toast(error.message, 'err');
       else { S.hero = value; toast('Hero slides saved', 'ok'); }
+    });
+
+    const homeVideoRows = $('homepageVideoRows');
+    homeVideoRows.addEventListener('input', (event) => {
+      if (event.target.matches('[data-home-video-url]')) event.target.closest('[data-home-video-row]').dataset.homeVideoPath = '';
+    });
+    $('homepageVideoAdd').addEventListener('click', () => {
+      if (homeVideoRows.querySelectorAll('[data-home-video-row]').length >= 12) return toast('A maximum of 12 homepage videos is allowed.', 'err');
+      homeVideoRows.insertAdjacentHTML('beforeend', homeVideoRow());
+    });
+    homeVideoRows.addEventListener('click', (event) => {
+      if (event.target.closest('[data-home-video-remove]')) event.target.closest('[data-home-video-row]')?.remove();
+    });
+    homeVideoRows.addEventListener('change', async (event) => {
+      const input = event.target.closest('[data-home-video-file]');
+      const file = input?.files?.[0];
+      if (!file) return;
+      if (file.type !== 'video/mp4' || !/\.mp4$/i.test(file.name)) {
+        input.value = '';
+        return toast('Choose a valid MP4 video file.', 'err');
+      }
+      if (file.size > 500 * 1024 * 1024) {
+        input.value = '';
+        return toast('Homepage videos must be 500 MB or smaller.', 'err');
+      }
+      const path = `homepage-videos/${crypto.randomUUID()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`;
+      const videoStorage = supabase.storage.from('homepage-videos');
+      const { error: uploadError } = await videoStorage.upload(path, file, { upsert: false, contentType: 'video/mp4' });
+      if (uploadError) {
+        console.warn('[courssins] Homepage video upload failed:', uploadError.code || 'request_failed');
+        return toast('Video upload failed. Please try again.', 'err');
+      }
+      const row = input.closest('[data-home-video-row]');
+      row.querySelector('[data-home-video-url]').value = videoStorage.getPublicUrl(path).data.publicUrl;
+      row.dataset.homeVideoPath = path;
+      toast('MP4 uploaded', 'ok');
+    });
+    $('homepageVideosForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const rows = [...homeVideoRows.querySelectorAll('[data-home-video-row]')];
+      if (rows.length > 12) return toast('A maximum of 12 homepage videos is allowed.', 'err');
+      const videos = rows.map((row) => ({
+        title: row.querySelector('[data-home-video-title]').value.trim(),
+        video_url: row.querySelector('[data-home-video-url]').value.trim(),
+        media_path: row.dataset.homeVideoPath || null,
+        published: row.querySelector('[data-home-video-published]').checked,
+      }));
+      if (videos.some((item) => !item.title || !videoEmbed(item.video_url, item.title))) {
+        return toast('Each video needs a title and a valid HTTPS MP4 or supported video URL.', 'err');
+      }
+      const button = event.currentTarget.querySelector('button[type="submit"]');
+      setBusy(button, true, 'Saving');
+      const { error: saveError } = await supabase.rpc('replace_homepage_videos', { p_videos: videos });
+      setBusy(button, false);
+      if (saveError) {
+        console.warn('[courssins] Homepage video save failed:', saveError.code || 'request_failed');
+        return toast('Homepage videos could not be saved. Check each link and try again.', 'err');
+      }
+      toast('Homepage videos saved', 'ok');
     });
 
     $('homeSectionsForm').addEventListener('submit', async (ev) => {
@@ -626,18 +805,15 @@ if (!configured) {
     const [{ data: tutor, error }, { data: staffProfile }] = await Promise.all([supabase.from('tutors').select('*').eq('user_id', me.id).maybeSingle(), supabase.from('profiles').select('address').eq('id', me.id).maybeSingle()]);
     if (error) { $('panel').innerHTML = empty('Could not load profile', error.message); return; }
     if (!tutor) { $('panel').innerHTML = empty('Tutor profile not linked', 'Ask a Super Admin to link your login to a tutor profile.'); return; }
-    const socials = tutor.socials || {};
     $('panel').innerHTML = `<form class="panel" id="tutorProfileForm" style="max-width:760px"><h2>My tutor profile</h2>
       <div class="field"><label for="tpName">Full name</label><input class="input" id="tpName" maxlength="120" value="${esc(tutor.full_name || '')}" required></div>
       <div class="row-2"><div class="field"><label for="tpTitle">Professional title</label><input class="input" id="tpTitle" value="${esc(tutor.title || '')}"></div><div class="field"><label for="tpSpecialization">Specialization</label><input class="input" id="tpSpecialization" value="${esc(tutor.specialization || '')}"></div></div>
       <div class="field"><label for="tpBio">Biography</label><textarea class="input" id="tpBio" maxlength="4000">${esc(tutor.bio || '')}</textarea></div>
       <div class="field"><label for="tpExperience">Experience</label><textarea class="input" id="tpExperience" maxlength="3000">${esc(tutor.experience || '')}</textarea></div>
       <div class="row-2"><div class="field"><label for="tpQualifications">Qualifications, one per line</label><textarea class="input" id="tpQualifications">${esc(arr(tutor.qualifications).join('\n'))}</textarea></div><div class="field"><label for="tpExpertise">Areas of expertise, one per line</label><textarea class="input" id="tpExpertise">${esc(arr(tutor.expertise).join('\n'))}</textarea></div></div>
-      <div class="row-2"><div class="field"><label for="tpEmail">Public contact email</label><input class="input" id="tpEmail" type="email" value="${esc(tutor.email || '')}"></div><div class="field"><label for="tpImage">Profile photo</label><div style="display:flex;gap:8px"><input class="input" id="tpImage" value="${esc(tutor.image_url || '')}" readonly><label class="btn btn-ghost" style="height:54px;flex:none">${icon('upload', '', 18)}Upload<input id="tpImageUpload" type="file" accept="image/*" hidden></label></div></div></div>
+      <div class="field"><label for="tpImage">Profile photo</label><div style="display:flex;gap:8px"><input class="input" id="tpImage" value="${esc(tutor.image_url || '')}" readonly><label class="btn btn-ghost" style="height:54px;flex:none">${icon('upload', '', 18)}Upload<input id="tpImageUpload" type="file" accept="image/*" hidden></label></div></div>
       <div class="row-2"><div class="field"><label for="tpPhone">Staff ID phone</label><input class="input" id="tpPhone" maxlength="40" value="${esc(staffProfile?.phone || '')}"></div><div class="field"><label for="tpAddress">Staff ID address</label><input class="input" id="tpAddress" maxlength="240" value="${esc(staffProfile?.address || '')}"></div></div>
-      <div class="row-2"><div class="field"><label for="tpInstagram">Instagram URL</label><input class="input" id="tpInstagram" type="url" value="${esc(socials.instagram || '')}"></div><div class="field"><label for="tpLinkedin">LinkedIn URL</label><input class="input" id="tpLinkedin" type="url" value="${esc(socials.linkedin || '')}"></div></div>
-      <div class="row-2"><div class="field"><label for="tpX">X URL</label><input class="input" id="tpX" type="url" value="${esc(socials.x || '')}"></div><div class="field"><label for="tpFacebook">Facebook URL</label><input class="input" id="tpFacebook" type="url" value="${esc(socials.facebook || '')}"></div></div>
-      <p class="hint">A Super Admin controls whether your profile is published publicly.</p><button class="btn btn-lime" type="submit">Save profile</button></form>`;
+      <p class="hint">Your public profile shows your name, photo, biography and qualifications. Learners contact the school support team, not tutors directly. A Super Admin controls whether your profile is published.</p><button class="btn btn-lime" type="submit">Save profile</button></form>`;
     $('tpImageUpload').addEventListener('change', async (event) => {
       const file = event.currentTarget.files[0]; if (!file) return;
       if (file.size > 10 * 1024 * 1024) return toast('Profile image must be 10 MB or smaller.', 'err');
@@ -649,9 +825,6 @@ if (!configured) {
     });
     $('tutorProfileForm').addEventListener('submit', async (event) => {
       event.preventDefault();
-      const validUrl = (value) => !value || /^https?:\/\/[^\s]+$/i.test(value);
-      const socialEntries = [['instagram', 'tpInstagram'], ['linkedin', 'tpLinkedin'], ['x', 'tpX'], ['facebook', 'tpFacebook']].map(([key, id]) => [key, $ (id).value.trim()]).filter(([, value]) => value);
-      if (socialEntries.some(([, value]) => !validUrl(value))) return toast('Social links must start with http:// or https://.', 'err');
       const name = $('tpName').value.trim();
       if (name.length < 2) return toast('Enter your name.', 'err');
       const button = event.currentTarget.querySelector('button[type="submit"]');
@@ -664,9 +837,7 @@ if (!configured) {
         experience: $('tpExperience').value.trim(),
         qualifications: $('tpQualifications').value.split('\n').map((value) => value.trim()).filter(Boolean),
         expertise: $('tpExpertise').value.split('\n').map((value) => value.trim()).filter(Boolean),
-        email: $('tpEmail').value.trim() || null,
         image_url: $('tpImage').value.trim() || null,
-        socials: Object.fromEntries(socialEntries),
       };
       const { error: saveError } = await supabase.from('tutors').update(updates).eq('id', tutor.id).eq('user_id', me.id);
       setBusy(button, false);
@@ -675,37 +846,6 @@ if (!configured) {
       if (addressError) return toast('Tutor profile saved, but the ID card address could not be updated.', 'err');
       Object.keys(refCache).forEach((key) => delete refCache[key]);
       toast('Tutor profile saved', 'ok');
-    });
-  }
-
-  async function staffIdCard() {
-    const certificateSettings = (await getSettings()).certificate || {};
-    const signatureUrl = certificateSettings.signature_url || '';
-    const [{ data: card, error }, { data: profile }, { data: tutor }] = await Promise.all([
-      supabase.rpc('get_or_create_staff_id_card'),
-      supabase.from('profiles').select('full_name,email,phone,address,role,avatar_url').eq('id', me.id).single(),
-      supabase.from('tutors').select('image_url').eq('user_id', me.id).maybeSingle(),
-    ]);
-    if (error || !card || !profile) { $('panel').innerHTML = empty('Staff ID unavailable', error?.message || 'We could not load your staff ID.'); return; }
-    const photo = profile.avatar_url || tutor?.image_url;
-    const cardLogo = new URL('assets/images/logo-mark.svg', location.href).href;
-    const staffSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560"><rect width="900" height="560" rx="28" fill="#f9fbf5"/><rect width="900" height="95" rx="28" fill="#17212b"/><image href="${cardLogo}" x="28" y="16" width="62" height="62"/><text x="108" y="45" fill="white" font-family="Arial" font-size="25" font-weight="700">COURSSINS TECHNOLOGY INSTITUTE</text><text x="108" y="72" fill="#c5f82a" font-family="Arial" font-size="15" letter-spacing="2">STAFF ID CARD</text>${photo ? `<image href="${esc(photo)}" x="34" y="120" width="170" height="200" preserveAspectRatio="xMidYMid slice"/>` : '<rect x="34" y="120" width="170" height="200" fill="#d9e2e8"/>'}<text x="240" y="155" font-family="Arial" font-size="32" font-weight="700">${esc(profile.full_name)}</text><text x="240" y="205" font-family="Arial" font-size="20">${esc(profile.role.replace('_', ' '))}</text><text x="240" y="250" font-family="Arial" font-size="20">${esc(profile.email)}</text><text x="240" y="290" font-family="Arial" font-size="20">${esc(profile.phone)}</text><text x="240" y="330" font-family="Arial" font-size="20">${esc(profile.address)}</text><path d="M34 390H866" stroke="#d7ded4"/><text x="34" y="445" font-family="Arial" font-size="24">${esc(card.card_number)} Â· ${esc(String(card.issue_year))} Â· ${esc(card.status.toUpperCase())}</text>${signatureUrl ? `<image href="${esc(signatureUrl)}" x="680" y="455" width="150" height="42" preserveAspectRatio="xMidYMid meet"/>` : ''}<path d="M680 500H850" stroke="#17212b"/><text x="680" y="520" font-family="Arial" font-size="13">Abdulmannan Sulayman, Director of Studies</text></svg>`;
-    const staffSvgUrl = URL.createObjectURL(new Blob([staffSvg], { type: 'image/svg+xml;charset=utf-8' }));
-    $('panel').innerHTML = `<div class="panel" style="max-width:760px"><div style="display:flex;justify-content:space-between;align-items:center;gap:16px"><div><span class="eyebrow">Courssins Technology Institute</span><h2 style="margin-top:8px">Staff identity card</h2></div><span class="badge ${card.status === 'valid' ? 'ok' : 'err'}">${card.status}</span></div><article class="panel" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:var(--paper);margin-top:20px"><div style="width:128px;height:156px;border-radius:var(--r-md);overflow:hidden;background:var(--soft);display:grid;place-items:center;flex:none">${photo ? `<img src="${esc(photo)}" alt="Staff photo" style="width:100%;height:100%;object-fit:cover">` : icon('user', '', 42)}</div><div class="grow"><p class="muted" style="font-size:.82rem;letter-spacing:.1em;text-transform:uppercase">${esc(profile.role.replace('_', ' '))}</p><h2 style="margin:4px 0 14px">${esc(profile.full_name || 'Staff member')}</h2><ul class="facts" style="margin:0"><li>${icon('mail')}<span>${esc(profile.email || 'No email')}</span></li><li>${icon('phone')}<span>${esc(profile.phone || 'No phone')}</span></li><li>${icon('pin')}<span>${esc(profile.address || 'No address')}</span></li></ul></div><div style="width:100%;border-top:1px solid var(--line);padding-top:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span><strong>${esc(card.card_number)}</strong><br><small>Staff ID</small></span><span style="text-align:right"><strong>${esc(String(card.issue_year))}</strong><br><small>Year issued</small></span></div></article>${card.status === 'revoked' ? `<div class="alert err" style="margin-top:16px">This staff ID card has been revoked${card.revoked_reason ? `: ${esc(card.revoked_reason)}` : '.'} Contact an administrator for help.</div>` : ''}<form class="panel" id="staffCardProfile" style="margin-top:16px"><h3>Card contact details</h3><div class="row-2"><div class="field"><label for="staffCardPhone">Phone</label><input class="input" id="staffCardPhone" maxlength="40" value="${esc(profile.phone || '')}"></div><div class="field"><label for="staffCardPhoto">Passport or profile image</label><div style="display:flex;gap:8px"><input class="input" id="staffCardPhoto" readonly value="${esc(profile.avatar_url || '')}"><label class="btn btn-ghost" style="height:54px;flex:none">${icon('upload', '', 16)}Upload<input id="staffCardPhotoUpload" type="file" accept="image/*" hidden></label></div></div></div><div class="field"><label for="staffCardAddress">Address</label><input class="input" id="staffCardAddress" maxlength="240" value="${esc(profile.address || '')}"></div><button class="btn btn-dark" type="submit">Save ID card details</button></form><button class="btn btn-outline" style="margin-top:16px" type="button" onclick="window.print()">Print ID card</button> <a class="btn btn-lime" href="${staffSvgUrl}" download="${esc(card.card_number)}.svg">Download ID image</a></div>`;
-    $('staffCardPhotoUpload').addEventListener('change', async (event) => {
-      const file = event.currentTarget.files[0]; if (!file) return;
-      if (file.size > 10 * 1024 * 1024) return toast('Profile image must be 10 MB or smaller.', 'err');
-      const folder = me.role === T ? `tutors/${me.id}` : `staff/${me.id}`;
-      const path = `${folder}/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`;
-      const { error: uploadError } = await supabase.storage.from('media').upload(path, file, { upsert: false, contentType: file.type });
-      if (uploadError) return toast(`Profile image upload failed: ${uploadError.message}`, 'err');
-      $('staffCardPhoto').value = supabase.storage.from('media').getPublicUrl(path).data.publicUrl;
-    });
-    $('staffCardProfile').addEventListener('submit', async (event) => {
-      event.preventDefault(); const button = event.currentTarget.querySelector('button[type="submit"]'); setBusy(button, true, 'Saving');
-      const { error: saveError } = await supabase.from('profiles').update({ phone: $('staffCardPhone').value.trim(), address: $('staffCardAddress').value.trim(), avatar_url: $('staffCardPhoto').value.trim() || null }).eq('id', me.id);
-      setBusy(button, false); if (saveError) return toast('ID card details could not be saved.', 'err');
-      toast('ID card details saved', 'ok'); staffIdCard();
     });
   }
 
@@ -721,18 +861,30 @@ if (!configured) {
     const { data: loadedQuestions, error: loadError } = await supabase.from('exam_questions').select('*').eq('exam_id', activeExam.id).order('position');
     if (loadError) return toast(loadError.message, 'err');
     const questions = [...(loadedQuestions || [])];
-    while (questions.length < questionCount) questions.push({ exam_id: activeExam.id, question: '', options: ['', '', '', ''], correct_index: 0, position: questions.length + 1 });
+    while (questions.length < questionCount) questions.push({ exam_id: activeExam.id, question: '', options: ['', '', '', ''], correct_index: 0, short_answer_key: '', answer_explanation: '', difficulty: 'intermediate', question_type: 'multiple_choice', position: questions.length + 1 });
     const quizKind = isFinal ? 'final course quiz' : `Module ${module.position} quiz`;
-    const body = `<form id="moduleQuizForm"><div class="row-2"><div class="field"><label for="mqTitle">Quiz title</label><input class="input" id="mqTitle" maxlength="160" required value="${esc(activeExam.title)}"></div><div class="field"><label for="mqDuration">Time limit (minutes)</label><input class="input" id="mqDuration" type="number" min="1" max="180" value="${Number(activeExam.duration_min) || 13}"></div></div><div class="field"><label for="mqInstructions">Instructions</label><textarea class="input" id="mqInstructions" maxlength="2000">${esc(activeExam.instructions || '')}</textarea></div><div class="field"><label for="mqPass">Pass mark (%)</label><input class="input" id="mqPass" type="number" min="50" max="100" value="${Math.max(50, Number(activeExam.pass_mark) || 50)}"></div><p class="hint">${isFinal ? 'Final quizzes need exactly 15 questions.' : 'Module quizzes need exactly seven questions.'} Add four answer choices for each and select the correct answer number (1–4).</p>${questions.slice(0, questionCount).map((q, index) => `<section class="panel" data-question="${q.id || ''}" style="margin-block:14px;padding:16px"><h3>Question ${index + 1}</h3><div class="field"><label>Question</label><textarea class="input mq-question" maxlength="2000" required>${esc(q.question || '')}</textarea></div><div class="field"><label>Answer choices, one per line</label><textarea class="input mq-options" rows="4" required>${esc(arr(q.options).join('\n'))}</textarea></div><div class="field"><label>Correct answer number (1–4)</label><input class="input mq-correct" type="number" min="1" max="4" value="${Number(q.correct_index ?? 0) + 1}" required></div></section>`).join('')}<label class="check"><input id="mqPublish" type="checkbox" ${activeExam.published ? 'checked' : ''}> Publish quiz for enrolled students</label><p class="hint">${isFinal ? 'Published final quizzes appear in students’ quiz list after their course modules are complete.' : 'Published quizzes appear for enrolled students after the module sections are complete.'}</p></form>`;
+    const renderQuestion = (q, index) => `<section class="panel" data-question="${q.id || ''}" style="margin-block:14px;padding:16px"><h3>Question ${index + 1}</h3><div class="field"><label>Question format</label><select class="input mq-type"><option value="multiple_choice" ${q.question_type === 'multiple_choice' ? 'selected' : ''}>Multiple choice</option><option value="true_false" ${q.question_type === 'true_false' ? 'selected' : ''}>True or false</option><option value="short_answer" ${q.question_type === 'short_answer' ? 'selected' : ''}>Short answer</option></select></div><div class="field"><label>Question</label><textarea class="input mq-question" maxlength="2000" required>${esc(q.question || '')}</textarea></div><div class="mq-objective"><div class="field"><label class="mq-options-label">Answer choices, one per line</label><textarea class="input mq-options" rows="4">${esc(arr(q.options).join('\n'))}</textarea></div><div class="field"><label class="mq-correct-label">Correct answer number</label><input class="input mq-correct" type="number" min="1" max="4" value="${Math.max(1,Number(q.correct_index ?? 0) + 1)}"></div></div><div class="field mq-short" hidden><label>Accepted short answers, one per line</label><textarea class="input mq-short-key" maxlength="1200" placeholder="One correct answer or accepted variant per line">${esc(q.short_answer_key || '')}</textarea><span class="hint">Matching ignores case and repeated whitespace. The answer key is private and is never sent to the learner.</span></div><div class="field"><label>Answer explanation (shown after submission)</label><textarea class="input mq-explanation" maxlength="2000">${esc(q.answer_explanation || '')}</textarea></div></section>`;
+    const body = `<form id="moduleQuizForm"><div class="row-2"><div class="field"><label for="mqTitle">Quiz title</label><input class="input" id="mqTitle" maxlength="160" required value="${esc(activeExam.title)}"></div><div class="field"><label for="mqDuration">Time limit (minutes)</label><input class="input" id="mqDuration" type="number" min="1" max="180" value="${Number(activeExam.duration_min) || 13}"></div></div><div class="field"><label for="mqInstructions">Instructions</label><textarea class="input" id="mqInstructions" maxlength="2000">${esc(activeExam.instructions || '')}</textarea></div><div class="field"><label for="mqPass">Pass mark (%)</label><input class="input" id="mqPass" type="number" min="50" max="100" value="${Math.max(50, Number(activeExam.pass_mark) || 50)}"></div><p class="hint">${isFinal ? 'Final quizzes need exactly 15 questions.' : 'Module quizzes need exactly seven questions.'} Objective answers are graded automatically; short answers match a tutor-approved answer key while ignoring case and repeated whitespace.</p>${questions.slice(0, questionCount).map(renderQuestion).join('')}<label class="check"><input id="mqPublish" type="checkbox" ${activeExam.published ? 'checked' : ''}> Publish quiz for enrolled students</label><p class="hint">${isFinal ? 'Published final quizzes appear in students’ quiz list after their course modules are complete.' : 'Published quizzes appear for enrolled students after the module sections are complete.'}</p></form>`;
     const m = modal({ title: quizKind, wide: true, body, actions: '<button class="btn btn-lime" id="saveModuleQuiz">Save quiz</button>' });
+    const updateQuestionType = (card) => {
+      const type = card.querySelector('.mq-type').value, isShort = type === 'short_answer', isTrueFalse = type === 'true_false';
+      card.querySelector('.mq-objective').hidden = isShort; card.querySelector('.mq-short').hidden = !isShort;
+      card.querySelector('.mq-options-label').textContent = isTrueFalse ? 'Choices (True and False)' : 'Answer choices, one per line';
+      card.querySelector('.mq-correct-label').textContent = `Correct answer number (1–${isTrueFalse ? 2 : 4})`;
+      card.querySelector('.mq-correct').max = isTrueFalse ? '2' : '4';
+      if (isTrueFalse) card.querySelector('.mq-options').value = 'True\nFalse';
+    };
+    m.el.querySelectorAll('[data-question]').forEach((card) => { updateQuestionType(card); card.querySelector('.mq-type').addEventListener('change', () => updateQuestionType(card)); });
     m.el.querySelector('#saveModuleQuiz').addEventListener('click', async (event) => {
       const cards = [...m.el.querySelectorAll('[data-question]')];
-      const prepared = cards.map((card, index) => ({ id: card.dataset.question || undefined, exam_id: activeExam.id, question: card.querySelector('.mq-question').value.trim(), options: card.querySelector('.mq-options').value.split('\n').map((value) => value.trim()).filter(Boolean), correct_index: Number(card.querySelector('.mq-correct').value) - 1, position: index + 1 }));
-      const validQuestions = prepared.every((q) => q.question && q.options.length === 4 && q.options.every(Boolean) && q.correct_index >= 0 && q.correct_index < 4);
+      const prepared = cards.map((card, index) => { const type = card.querySelector('.mq-type').value; const shortKey = card.querySelector('.mq-short-key').value.split('\n').map((value) => value.trim()).filter(Boolean); const options = type === 'short_answer' ? [] : card.querySelector('.mq-options').value.split('\n').map((value) => value.trim()).filter(Boolean); return { id: card.dataset.question || undefined, exam_id: activeExam.id, question: card.querySelector('.mq-question').value.trim(), options, correct_index: type === 'short_answer' ? -1 : Number(card.querySelector('.mq-correct').value) - 1, short_answer_key: type === 'short_answer' ? shortKey.join('\n') : null, answer_explanation:card.querySelector('.mq-explanation').value.trim() || null, question_type:type, difficulty:'intermediate', position: index + 1 }; });
+      const isValid = (q) => q.question && (q.question_type === 'short_answer' ? q.short_answer_key && !q.options.length : q.question_type === 'true_false' ? q.options.length === 2 && q.options[0].toLowerCase() === 'true' && q.options[1].toLowerCase() === 'false' && q.correct_index >= 0 && q.correct_index < 2 : q.options.length === 4 && q.options.every(Boolean) && q.correct_index >= 0 && q.correct_index < 4);
+      const validQuestions = prepared.every(isValid);
+      const startedQuestions = prepared.some((q) => q.question || q.options.length || q.short_answer_key);
       const publish = m.el.querySelector('#mqPublish').checked;
       if (!m.el.querySelector('#mqTitle').value.trim()) return toast('Enter a quiz title.', 'err');
-      if (publish && (!validQuestions || prepared.length !== questionCount)) return toast(`To publish, complete all ${questionCount} questions with four choices and one correct answer each.`, 'err');
-      if (prepared.some((q) => q.question || q.options.some(Boolean)) && !validQuestions) return toast('Each started question needs text, four choices and a valid correct answer.', 'err');
+      if (publish && (!validQuestions || prepared.length !== questionCount)) return toast(`Complete all ${questionCount} questions with valid answer keys before publishing.`, 'err');
+      if (startedQuestions && !validQuestions) return toast('Each started question needs a valid format, question, and answer key.', 'err');
       setBusy(event.currentTarget, true, 'Saving');
       const existing = prepared.filter((q) => q.id), added = prepared.filter((q) => !q.id && q.question);
       if (existing.length) {
@@ -753,9 +905,29 @@ if (!configured) {
     });
   }
 
+  // Guided checklist shown at the top of the course builder so a tutor always knows the next step.
+  function builderGuide(moduleRows, lessonRows, examRows, assignmentRows) {
+    const hasModule = moduleRows.length > 0;
+    const hasLesson = lessonRows.length > 0;
+    const hasAssessment = examRows.length > 0 || assignmentRows.length > 0;
+    const hasLive = moduleRows.some((m) => m.is_published !== false) && lessonRows.some((l) => l.is_published !== false);
+    const steps = [
+      ['Create a module', 'A module is a chapter of your course, like “Week 1: Basics”.', hasModule],
+      ['Add lessons', 'Write notes or attach a video inside each module.', hasLesson],
+      ['Add a quiz or assignment', 'Optional but recommended to check understanding.', hasAssessment],
+      ['Publish', 'Published lessons become visible to enrolled students.', hasLive && hasLesson],
+    ];
+    const current = steps.findIndex((step) => !step[2]);
+    if (!hasModule) {
+      return `<section class="builder-start"><div class="builder-start-mark">${icon('book', '', 28)}</div><div class="builder-start-copy"><span class="dashboard-kicker">New course · nothing to clean up</span><h2>Start this course from scratch</h2><p>This course is empty, so you decide the structure. Begin with one module, then add lessons inside it. You can reorder, edit and publish at any time.</p></div><div class="builder-start-actions"><button class="btn btn-lime btn-lg" type="button" data-builder-start>${icon('plus', '', 18)}Add first module</button><button class="btn btn-ghost" type="button" data-builder-ai>${icon('sparkle', '', 16)}Draft an outline with AI instead</button></div></section>
+      <ol class="builder-steps" aria-label="Course building steps">${steps.map(([title, text], index) => `<li class="${index === 0 ? 'is-current' : ''}"><span class="builder-step-num">${index + 1}</span><div><strong>${title}</strong><small>${text}</small></div></li>`).join('')}</ol>`;
+    }
+    return `<ol class="builder-steps" aria-label="Course building progress">${steps.map(([title, text, done], index) => `<li class="${done ? 'is-done' : index === current ? 'is-current' : ''}"><span class="builder-step-num">${done ? icon('check', '', 14) : index + 1}</span><div><strong>${title}</strong><small>${index === current ? text : done ? 'Done' : 'Up next'}</small></div></li>`).join('')}</ol>`;
+  }
+
   async function courseBuilder(courseId) {
     $('panel').innerHTML = '<div class="card skeleton" style="min-height:260px"></div>';
-    let courseQuery = supabase.from('courses').select('id,title,lessons_start_at').order('sort_order');
+    let courseQuery = supabase.from('courses').select('id,title,description,short_description,duration,outcomes,lessons_start_at').order('sort_order');
     if (me.role === T) {
       const { data: tutorRows, error: tutorError } = await supabase.from('tutors').select('id').eq('user_id', me.id);
       if (tutorError) { $('panel').innerHTML = empty('Could not find your tutor profile', tutorError.message); return; }
@@ -773,33 +945,128 @@ if (!configured) {
     const selectedCourse = courseId || builderCourseId || courses[0].id;
     if (!courses.some((course) => course.id === selectedCourse)) return courseBuilder(courses[0].id);
     builderCourseId = selectedCourse;
-    const [moduleResult, lessonResult, resourceResult, examResult] = await Promise.all([
+    const [moduleResult, lessonResult, resourceResult, examResult, assignmentResult] = await Promise.all([
       supabase.from('course_modules').select('*').eq('course_id', selectedCourse).order('position'),
       supabase.from('lessons').select('*').eq('course_id', selectedCourse).order('position'),
       supabase.from('course_resources').select('id,title,resource_type,published').eq('course_id', selectedCourse).order('created_at', { ascending: false }),
       supabase.from('exams').select('*').eq('course_id', selectedCourse).order('created_at'),
+      supabase.from('assignments').select('id,title,module_id,is_published,position').eq('course_id',selectedCourse).order('position'),
     ]);
-    const loadError = moduleResult.error || lessonResult.error || resourceResult.error || examResult.error;
+    const loadError = moduleResult.error || lessonResult.error || resourceResult.error || examResult.error || assignmentResult.error;
     if (loadError) { $('panel').innerHTML = empty('Could not load course quizzes and learning content', loadError.message); return; }
     const modules = moduleResult.data, lessons = lessonResult.data, resources = resourceResult.data, exams = examResult.data;
     const moduleRows = modules || [];
     const lessonRows = lessons || [];
     const resourceRows = resources || [];
     const examRows = exams || [];
+    const assignmentRows = assignmentResult.data || [];
     const finalQuiz = examRows.find((exam) => exam.is_final);
-    $('panel').innerHTML = `<div class="tools"><label class="label" for="builderCourse">Course</label><select class="input" id="builderCourse" style="max-width:460px">${courses.map((course) => `<option value="${course.id}" ${course.id === selectedCourse ? 'selected' : ''}>${esc(course.title)}</option>`).join('')}</select><span class="grow"></span><button class="btn btn-lime btn-sm" id="addModule">${icon('plus', '', 16)}Add module</button></div>
-      <div class="panel"><div class="section-head"><div><h2>${esc(courses.find((course) => course.id === selectedCourse)?.title || '')}</h2><p class="muted">${moduleRows.length} modules Â· ${lessonRows.length} sections Â· ${resourceRows.length} resources</p></div><div class="btn-row"><button class="btn ${finalQuiz?.published ? 'btn-outline' : 'btn-lime'} btn-sm" data-edit-final="${finalQuiz?.id || ''}">${finalQuiz ? `Edit final quiz · ${finalQuiz.published ? 'Published' : 'Draft'}` : 'Create final quiz'}</button><button class="btn btn-dark btn-sm" id="addResource">${icon('upload', '', 16)}Upload resource</button></div></div>
+    $('panel').innerHTML = `<div class="tools"><label class="label" for="builderCourse">Course</label><select class="input" id="builderCourse" style="max-width:460px">${courses.map((course) => `<option value="${course.id}" ${course.id === selectedCourse ? 'selected' : ''}>${esc(course.title)}</option>`).join('')}</select><span class="grow"></span><button class="btn btn-lime btn-sm" id="addModule">${icon('plus', '', 16)}${moduleRows.length ? 'Add module' : 'Start: add first module'}</button></div>
+      ${builderGuide(moduleRows, lessonRows, examRows, assignmentRows)}
+      <details class="builder-ai"${moduleRows.length ? '' : ' id="builderAiDetails"'}><summary><span class="builder-ai-badge">${icon('sparkle', '', 16)}</span><span><strong>AI helpers</strong><small>Optional · draft an outline, an assignment or ask for teaching ideas</small></span></summary>
+      <section class="panel ai-course-builder"><div class="dashboard-section-head"><div><span class="dashboard-kicker">AI course assistant</span><h2>Draft a course structure</h2><p class="muted">Generate an editable outline. It stays unpublished until you review and publish each module and lesson.</p></div></div><form id="courseAiForm"><div class="row-2"><div class="field"><label for="aiAudience">Target audience</label><input class="input" id="aiAudience" maxlength="300" placeholder="e.g. Beginners with basic computer skills" required></div><div class="field"><label for="aiDuration">Course duration</label><input class="input" id="aiDuration" maxlength="100" value="${esc(courses.find((course) => course.id === selectedCourse)?.duration || '')}" placeholder="e.g. 8 weeks"></div></div><div class="field"><label for="aiOutcomes">Learning outcomes (one per line)</label><textarea class="input" id="aiOutcomes" rows="3" maxlength="2500" required>${esc(arr(courses.find((course) => course.id === selectedCourse)?.outcomes).join('\n'))}</textarea></div><div class="row-2"><div class="field"><label for="aiDifficulty">Difficulty</label><select class="input" id="aiDifficulty"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div class="field"><label for="aiInstructions">Additional instructions</label><input class="input" id="aiInstructions" maxlength="500" placeholder="Optional focus, tools, or constraints"></div></div><button class="btn btn-dark" type="submit" id="generateCourseOutline">${icon('sparkle', '', 16)}Generate outline</button></form><div id="aiCourseProposal" hidden></div></section>
+      <section class="panel ai-course-builder"><div class="dashboard-section-head"><div><span class="dashboard-kicker">Assignment assistant</span><h2>Draft an assignment</h2><p class="muted">Generate an editable assignment from a reviewed module. It is saved as an unpublished draft.</p></div></div><form id="assignmentAiForm"><div class="row-2"><div class="field"><label for="aiAssignModule">Reviewed module</label><select class="input" id="aiAssignModule" required>${moduleRows.map((module) => `<option value="${module.id}" ${module.is_published === false ? 'disabled' : ''}>${esc(module.title)}${module.is_published === false ? ' · draft' : ''}</option>`).join('')}</select></div><div class="field"><label for="aiAssignPrompt">What should learners do?</label><input class="input" id="aiAssignPrompt" maxlength="500" value="Create an assignment based on this module." required></div></div><button class="btn btn-dark" type="submit" id="generateAssignment">${icon('sparkle', '', 16)}Generate assignment</button></form><div id="aiAssignmentProposal" hidden></div></section>
+      </details>
+      <div class="panel builder-course"><div class="section-head"><div><h2>${esc(courses.find((course) => course.id === selectedCourse)?.title || '')}</h2><p class="muted">${moduleRows.length} module${moduleRows.length === 1 ? '' : 's'} · ${lessonRows.length} lesson${lessonRows.length === 1 ? '' : 's'} · ${resourceRows.length} resource${resourceRows.length === 1 ? '' : 's'}</p></div><div class="btn-row"><button class="btn ${finalQuiz?.published ? 'btn-outline' : 'btn-lime'} btn-sm" data-edit-final="${finalQuiz?.id || ''}">${finalQuiz ? `Edit final quiz · ${finalQuiz.published ? 'Published' : 'Draft'}` : 'Create final quiz'}</button><button class="btn btn-dark btn-sm" id="addResource">${icon('upload', '', 16)}Upload resource</button></div></div>
       ${moduleRows.map((module) => {
         const moduleLessons = lessonRows.filter((lesson) => lesson.module_id === module.id);
         const moduleQuiz = examRows.find((exam) => exam.module_id === module.id);
-        return `<section class="panel"><div class="tools"><div class="grow"><h3>Module ${module.position}: ${esc(module.title)}</h3><p class="muted">${esc(module.summary || '')}</p></div><button class="btn btn-ghost btn-sm" data-edit-module="${module.id}">Edit module</button><button class="btn btn-outline btn-sm" data-auto-quiz="${module.id}">Generate quiz draft</button><button class="btn btn-dark btn-sm" data-edit-quiz="${module.id}">${moduleQuiz ? `Edit quiz${moduleQuiz.published ? ' · Published' : ' · Draft'}` : 'Build module quiz'}</button><button class="btn btn-lime btn-sm" data-add-lesson="${module.id}">${icon('plus', '', 16)}Add section</button></div>
-          ${moduleLessons.length ? `<div class="list">${moduleLessons.map((lesson) => `<div class="list-item"><div class="grow"><strong>${esc(lesson.title)}</strong><p class="muted">${esc(lesson.duration_min ? `${lesson.duration_min} min` : lesson.video_url ? 'Video attached' : 'Lesson notes')}</p></div><button class="btn btn-ghost btn-sm" data-edit-lesson="${lesson.id}">Edit section</button></div>`).join('')}</div>` : '<p class="muted">No sections yet. Add your first lesson section.</p>'}</section>`;
-      }).join('') || empty('No modules yet', 'Add a module to begin building this course.')}
-      <section class="panel"><div class="tools"><div class="grow"><h3>Learning resources</h3><p class="muted">Private files are available only to enrolled students and assigned tutors.</p></div><button class="btn btn-dark btn-sm" data-v="resources">Manage resources</button></div>${resourceRows.slice(0, 5).map((resource) => `<p class="hint">${esc(resource.title)} Â· ${esc(resource.resource_type)} Â· ${resource.published ? 'Published' : 'Draft'}</p>`).join('')}</section>
+        return `<section class="panel"><div class="tools"><div class="grow"><h3>Module ${module.position}: ${esc(module.title)}</h3><p class="muted">${esc(module.summary || '')} · ${module.is_published === false ? 'Draft' : 'Published'}</p></div><button class="btn btn-ghost btn-sm" data-edit-module="${module.id}">Edit module</button><button class="btn btn-outline btn-sm" data-toggle-module-publish="${module.id}" data-published="${module.is_published !== false}">${module.is_published === false ? 'Publish module' : 'Unpublish module'}</button><button class="btn btn-outline btn-sm" data-auto-quiz="${module.id}">Generate quiz draft</button><button class="btn btn-dark btn-sm" data-edit-quiz="${module.id}">${moduleQuiz ? `Edit quiz${moduleQuiz.published ? ' · Published' : ' · Draft'}` : 'Build module quiz'}</button><button class="btn btn-lime btn-sm" data-add-lesson="${module.id}">${icon('plus', '', 16)}Add lesson</button></div>
+          ${moduleLessons.length ? `<div class="list">${moduleLessons.map((lesson) => `<div class="list-item"><div class="grow"><strong>${esc(lesson.title)}</strong><p class="muted">${esc(lesson.duration_min ? `${lesson.duration_min} min` : lesson.video_url ? 'Video attached' : 'Lesson notes')} · ${lesson.is_published === false ? 'Draft' : 'Published'}</p></div><button class="btn btn-ghost btn-sm" data-edit-lesson="${lesson.id}">Edit lesson</button><button class="btn btn-outline btn-sm" data-toggle-lesson-publish="${lesson.id}" data-published="${lesson.is_published !== false}">${lesson.is_published === false ? 'Publish' : 'Unpublish'}</button></div>`).join('')}</div>` : '<p class="muted">No lessons in this module yet. Click “Add lesson” to write the first one.</p>'}</section>`;
+      }).join('') }
+      <section class="panel"><div class="tools"><div class="grow"><h3>Learning resources</h3><p class="muted">Private files are available only to enrolled students and assigned tutors.</p></div><button class="btn btn-dark btn-sm" data-v="resources">Manage resources</button></div>${resourceRows.slice(0, 5).map((resource) => `<p class="hint">${esc(resource.title)} · ${esc(resource.resource_type)} · ${resource.published ? 'Published' : 'Draft'}</p>`).join('')}</section>
       <div class="btn-row"><button class="btn btn-outline btn-sm" data-v="assignments">Manage assignments</button><button class="btn btn-outline btn-sm" data-v="students">View students</button></div></div>`;
 
     $('builderCourse').insertAdjacentHTML('afterend', `<label class="label" for="builderStartDate">Lessons start</label><input class="input" id="builderStartDate" type="datetime-local" value="${toLocal(courses.find((course) => course.id === selectedCourse)?.lessons_start_at || '')}" style="max-width:250px"><button class="btn btn-dark btn-sm" id="saveStartDate">Save schedule</button>`);
     $('builderCourse').addEventListener('change', (event) => courseBuilder(event.currentTarget.value));
+    const tutorChat = tutorChatByCourse.get(selectedCourse) || [];
+    const tutorChatPanel = document.createElement('section');
+    tutorChatPanel.className = 'panel ai-course-builder tutor-ai-chat';
+    tutorChatPanel.innerHTML = `<div class="dashboard-section-head"><div><span class="dashboard-kicker">Tutor learning support</span><h2>Ask the course assistant</h2><p class="muted">Discuss teaching and planning for this course. The assistant does not publish or change content.</p></div></div><div class="ai-notice">Do not include student names, contact details, grades, or other personal information in your prompts.</div><div class="ai-transcript tutor-ai-transcript" id="tutorAiTranscript" aria-live="polite"></div><form id="tutorAiChatForm" class="ai-compose"><label class="sr-only" for="tutorAiChatInput">Ask the course assistant</label><textarea class="input" id="tutorAiChatInput" maxlength="1200" rows="2" placeholder="Ask a course-related question…" required></textarea><button class="btn btn-dark" type="submit" id="tutorAiChatSubmit">${icon('arrow-right', '', 16)} Ask</button></form>`;
+    $('assignmentAiForm').closest('.ai-course-builder').insertAdjacentElement('afterend', tutorChatPanel);
+    const renderTutorChat = () => {
+      const transcript = tutorChat.map((turn) => `<article class="ai-turn ${turn.role}"><strong>${turn.role === 'user' ? 'You' : 'Courssins AI'}</strong><p>${esc(turn.text)}</p></article>`).join('');
+      $('tutorAiTranscript').innerHTML = transcript || '<div class="ai-empty"><strong>How can I help with this course?</strong><p>Ask for a teaching suggestion, an explanation, or help planning a lesson.</p></div>';
+      $('tutorAiTranscript').scrollTo({ top: $('tutorAiTranscript').scrollHeight, behavior: 'smooth' });
+    };
+    renderTutorChat();
+    $('tutorAiChatForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const input = $('tutorAiChatInput').value.trim();
+      if (!input) return;
+      const course = courses.find((item) => item.id === selectedCourse);
+      const courseContext = [
+        `Course: ${course?.title || ''}`,
+        `Description: ${course?.description || course?.short_description || ''}`,
+        `Learning outcomes: ${arr(course?.outcomes).join('; ')}`,
+        `Modules and lessons: ${moduleRows.slice(0, 8).map((module) => `${module.title}: ${lessonRows.filter((lesson) => lesson.module_id === module.id).slice(0, 4).map((lesson) => `${lesson.title} — ${String(lesson.content || '').slice(0, 240)}`).join('; ')}`).join('\n')}`,
+      ].join('\n').slice(0, 3400);
+      const history = tutorChat.slice(-6).map((turn) => `${turn.role === 'user' ? 'Tutor' : 'Assistant'}: ${turn.text}`).join('\n').slice(-2000);
+      const button = $('tutorAiChatSubmit');
+      setBusy(button, true, 'Thinking');
+      try {
+        const response = await requestGroqAi({ action: 'tutor_chat', course_id: selectedCourse, input, context: `${courseContext}\n\nRecent conversation:\n${history}`.slice(0, 5500) });
+        tutorChat.push({ role: 'user', text: input }, { role: 'assistant', text: String(response.result.answer || '').slice(0, 4000) });
+        if (tutorChat.length > 12) tutorChat.splice(0, tutorChat.length - 12);
+        tutorChatByCourse.set(selectedCourse, tutorChat);
+        $('tutorAiChatInput').value = '';
+        renderTutorChat();
+      } catch (chatError) {
+        toast(chatError.message || 'The AI assistant is temporarily unavailable.', 'err');
+      } finally {
+        setBusy(button, false);
+      }
+    });
+    $('courseAiForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const current = courses.find((course) => course.id === selectedCourse);
+      const outcomes = $('aiOutcomes').value.split(/\n+/).map((item) => item.trim()).filter(Boolean);
+      if (!outcomes.length) return toast('Add at least one learning outcome.', 'err');
+      const button = $('generateCourseOutline'); setBusy(button, true, 'Generating');
+      try {
+        const response = await requestGroqAi({ action:'course_outline', course_id:selectedCourse, input:JSON.stringify({ course_title:current?.title, course_description:current?.description || current?.short_description || '', target_audience:$('aiAudience').value.trim(), learning_outcomes:outcomes, duration:$('aiDuration').value.trim(), difficulty:$('aiDifficulty').value, additional_instructions:$('aiInstructions').value.trim() }) });
+        const proposal = $('aiCourseProposal');
+        proposal.hidden = false;
+        proposal.innerHTML = `<div class="field" style="margin-top:18px"><label for="aiCourseProposalJson">Review and edit the proposed course structure</label><textarea class="input" id="aiCourseProposalJson" rows="18" spellcheck="false">${esc(JSON.stringify(response.result,null,2))}</textarea><span class="hint">Saving adds unpublished modules and lessons. Existing content stays in place.</span></div><button class="btn btn-lime" id="saveAiCourseOutline" type="button">Save reviewed outline as drafts</button>`;
+        $('saveAiCourseOutline').addEventListener('click', async (saveEvent) => {
+          let outline;
+          try { outline = JSON.parse($('aiCourseProposalJson').value); } catch { return toast('The outline must be valid JSON before it can be saved.', 'err'); }
+          const saveButton = saveEvent.currentTarget; setBusy(saveButton,true,'Saving drafts');
+          const { data, error: saveError } = await supabase.rpc('save_ai_course_outline',{p_course:selectedCourse,p_outline:outline});
+          setBusy(saveButton,false);
+          if (saveError) return toast(saveError.message,'err');
+          toast(`Saved ${data.modules_added} unpublished modules and ${data.lessons_added} unpublished lessons.`, 'ok');
+          courseBuilder(selectedCourse);
+        });
+      } catch (aiError) { toast(aiError.message || 'The AI assistant is temporarily unavailable.', 'err'); }
+      setBusy(button,false);
+    });
+    $('assignmentAiForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const module = moduleRows.find((row) => row.id === $('aiAssignModule').value);
+      if (!module || module.is_published === false) return toast('Publish the reviewed module before generating its assignment.', 'err');
+      const sourceLessons = lessonRows.filter((lesson) => lesson.module_id === module.id);
+      if (!sourceLessons.length || sourceLessons.some((lesson) => lesson.is_published === false || !String(lesson.content || '').trim())) return toast('Publish all module lessons and add lesson notes before generating an assignment.', 'err');
+      const button = $('generateAssignment'); setBusy(button,true,'Generating');
+      try {
+        const context = sourceLessons.map((lesson) => `Lesson: ${lesson.title}\n${String(lesson.content || '').slice(0,3500)}`).join('\n\n').slice(0,5500);
+        const response = await requestGroqAi({action:'assignment_generate',course_id:selectedCourse,context,input:`${$('aiAssignPrompt').value.trim()} Module: ${module.title}.`});
+        const proposal = $('aiAssignmentProposal'); proposal.hidden = false;
+        proposal.innerHTML = `<div class="field" style="margin-top:18px"><label for="aiAssignmentProposalJson">Review and edit the proposed assignment</label><textarea class="input" id="aiAssignmentProposalJson" rows="16" spellcheck="false">${esc(JSON.stringify(response.result,null,2))}</textarea><span class="hint">Saving adds an unpublished assignment. A tutor must review it and publish it from Assignments.</span></div><button class="btn btn-lime" id="saveAiAssignment" type="button">Save reviewed assignment as draft</button>`;
+        $('saveAiAssignment').addEventListener('click',async(saveEvent)=>{
+          let draft; try { draft=JSON.parse($('aiAssignmentProposalJson').value); } catch { return toast('The assignment must be valid JSON before it can be saved.','err'); }
+          if (typeof draft.title !== 'string' || draft.title.trim().length < 2 || typeof draft.instructions !== 'string' || !Array.isArray(draft.marking_criteria) || !Array.isArray(draft.submission_requirements)) return toast('The draft is missing a title, instructions, submission requirements, or marking criteria.','err');
+          const fullInstructions=[draft.instructions,Array.isArray(draft.questions)?`Questions:\n${draft.questions.join('\n')}`:'',`Recommended deadline: ${draft.recommended_deadline || 'Set a deadline before publishing.'}`].filter(Boolean).join('\n\n');
+          setBusy(saveEvent.currentTarget,true,'Saving draft');
+          const {error:saveError}=await supabase.from('assignments').insert({course_id:selectedCourse,module_id:module.id,title:draft.title.trim().slice(0,160),instructions:fullInstructions.slice(0,12000),max_score:Math.max(1,Math.min(1000,Math.round(Number(draft.max_score)||100))),marking_rubric:draft.rubric?.length?draft.rubric:draft.marking_criteria,submission_requirements:draft.submission_requirements,position:Math.max(0,...assignmentRows.map((row)=>Number(row.position)||0))+1,is_published:false,is_project:false});
+          setBusy(saveEvent.currentTarget,false);
+          if(saveError)return toast(saveError.message,'err');
+          toast('Unpublished assignment draft saved. Review and publish it when ready.','ok');
+          courseBuilder(selectedCourse);
+        });
+      } catch (aiError) { toast(aiError.message || 'The AI could not generate the assignment.','err'); }
+      setBusy(button,false);
+    });
     $('saveStartDate').addEventListener('click', async (event) => {
       const raw = $('builderStartDate').value;
       const lessons_start_at = raw ? new Date(raw).toISOString() : null;
@@ -810,49 +1077,85 @@ if (!configured) {
       toast('Course schedule saved. Enrolled students have been notified.', 'ok');
       courseBuilder(selectedCourse);
     });
+    $('panel').querySelector('[data-builder-start]')?.addEventListener('click', () => $('addModule').click());
+    $('panel').querySelector('[data-builder-ai]')?.addEventListener('click', () => {
+      const details = $('panel').querySelector('.builder-ai');
+      if (details) { details.open = true; details.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    });
     $('addModule').addEventListener('click', () => {
-      const formModal = modal({ title: 'Add module', body: '<form id="builderModuleForm"><div class="field"><label for="bmTitle">Module title</label><input class="input" id="bmTitle" required maxlength="160"></div><div class="field"><label for="bmSummary">Module description</label><textarea class="input" id="bmSummary" maxlength="1000"></textarea></div><div class="field"><label for="bmTopics">Section titles, one per line</label><textarea class="input" id="bmTopics" placeholder="Introduction\nGetting started\nBasic concepts"></textarea><span class="hint">Each line becomes a lesson section that you can edit later.</span></div></form>', actions: '<button class="btn btn-lime" id="saveModule">Create module and sections</button>' });
+      const formModal = modal({ title: 'Add module', body: '<form id="builderModuleForm"><div class="field"><label for="bmTitle">Module title</label><input class="input" id="bmTitle" required maxlength="160"></div><div class="field"><label for="bmSummary">Module description</label><textarea class="input" id="bmSummary" maxlength="1000"></textarea></div><div class="field"><label for="bmTopics">Lesson titles, one per line (optional)</label><textarea class="input" id="bmTopics" placeholder="Introduction\nGetting started\nBasic concepts"></textarea><span class="hint">Each line becomes an empty lesson you can fill in later. Leave blank to add lessons one by one.</span></div></form>', actions: '<button class="btn btn-lime" id="saveModule">Create module</button>' });
       formModal.el.querySelector('#saveModule').addEventListener('click', async (event) => {
         const title = formModal.el.querySelector('#bmTitle').value.trim();
         if (!title) return toast('Enter a module title.', 'err');
         const topics = formModal.el.querySelector('#bmTopics').value.split('\n').map((value) => value.trim()).filter(Boolean);
         setBusy(event.currentTarget, true, 'Creating');
-        const position = moduleRows.reduce((max, module) => Math.max(max, Number(module.position) || 0), 0) + 1;
+        const position = moduleRows.filter((module) => module.title !== 'Career readiness: CV, resume and portfolio').reduce((max, module) => Math.max(max, Number(module.position) || 0), 0) + 1;
         const { data: created, error: createError } = await supabase.from('course_modules').insert({ course_id: selectedCourse, title, summary: formModal.el.querySelector('#bmSummary').value.trim(), topics, position }).select('id').single();
         if (createError) { setBusy(event.currentTarget, false); return toast(createError.message, 'err'); }
         if (topics.length) {
           const newLessons = topics.map((lessonTitle, index) => ({ course_id: selectedCourse, module_id: created.id, title: lessonTitle, content: '', position: position * 10 + index }));
           const { error: lessonError } = await supabase.from('lessons').insert(newLessons);
-          if (lessonError) { setBusy(event.currentTarget, false); formModal.close(); await courseBuilder(selectedCourse); return toast(`Module created; sections need retrying: ${lessonError.message}`, 'err'); }
+          if (lessonError) { setBusy(event.currentTarget, false); formModal.close(); await courseBuilder(selectedCourse); return toast(`Module created; lessons need retrying: ${lessonError.message}`, 'err'); }
         }
         formModal.close(); toast('Module created', 'ok'); courseBuilder(selectedCourse);
       });
     });
     $('panel').querySelectorAll('[data-edit-module]').forEach((button) => button.addEventListener('click', () => form('modules', moduleRows.find((module) => module.id === button.dataset.editModule), () => courseBuilder(selectedCourse))));
     $('panel').querySelectorAll('[data-edit-lesson]').forEach((button) => button.addEventListener('click', () => form('lessons', lessonRows.find((lesson) => lesson.id === button.dataset.editLesson), () => courseBuilder(selectedCourse))));
+    $('panel').querySelectorAll('[data-toggle-module-publish],[data-toggle-lesson-publish]').forEach((button) => button.addEventListener('click', async () => {
+      const isModule = button.hasAttribute('data-toggle-module-publish');
+      const table = isModule ? 'course_modules' : 'lessons';
+      const id = isModule ? button.dataset.toggleModulePublish : button.dataset.toggleLessonPublish;
+      const next = button.dataset.published !== 'true';
+      setBusy(button,true,next ? 'Publishing' : 'Saving');
+      const { error: publishError } = await supabase.from(table).update({is_published:next}).eq('id',id);
+      if (publishError) { setBusy(button,false); return toast(publishError.message,'err'); }
+      toast(next ? 'Content published to eligible learners.' : 'Content returned to draft.','ok');
+      courseBuilder(selectedCourse);
+    }));
     $('panel').querySelectorAll('[data-edit-quiz]').forEach((button) => button.addEventListener('click', () => editModuleQuiz(moduleRows.find((module) => module.id === button.dataset.editQuiz), examRows.find((exam) => exam.module_id === button.dataset.editQuiz))));
     $('panel').querySelector('[data-edit-final]')?.addEventListener('click', (event) => editModuleQuiz(null, finalQuiz));
     $('panel').querySelectorAll('[data-auto-quiz]').forEach((button) => button.addEventListener('click', async () => {
       const module = moduleRows.find((item) => item.id === button.dataset.autoQuiz); const sourceLessons = lessonRows.filter((lesson) => lesson.module_id === module.id);
       const existingQuiz = examRows.find((exam) => exam.module_id === module.id);
       if (existingQuiz) { toast('This module already has a quiz. Edit its draft or published version below.', 'info'); return editModuleQuiz(module, existingQuiz); }
-      if (!sourceLessons.length) return toast('Add lesson sections before generating a quiz.', 'err');
-      const statements = sourceLessons.flatMap((lesson) => String(lesson.content || '').split(/[.!?\n]+/).map((part) => part.trim()).filter((part) => part.length >= 18).map((part) => ({ lesson, text: part })));
-      if (new Set(sourceLessons.map((lesson) => lesson.title)).size < 4 || statements.length < 4) return toast('Add lesson notes and at least four titled sections before generating a quiz draft.', 'err');
-      const m = modal({ title: 'Generate quiz draft', body: `<p>This creates seven editable questions from the lesson notes. Each asks students to identify which section covers a learning point. Review the wording and answer choices before publishing.</p><div class="alert info">Generated quizzes start unpublished with a 50% pass mark and a 13-minute timer.</div>`, actions: '<button class="btn btn-lime" id="makeAutoQuiz">Generate draft</button>' });
-      m.el.querySelector('#makeAutoQuiz').addEventListener('click', async (event) => { setBusy(event.currentTarget, true, 'Generating'); const { data: exam, error: examError } = await supabase.from('exams').insert({ course_id: selectedCourse, module_id: module.id, is_final: false, title: `Module ${module.position}: ${module.title} Quiz`, instructions: 'Generated draft. Review and edit every question and answer before publishing.', duration_min: 13, pass_mark: 50, published: false }).select('*').single(); if (examError) { setBusy(event.currentTarget, false); return toast(examError.message, 'err'); }
-        const rows = Array.from({ length: 7 }, (_, index) => { const source = statements[index % statements.length]; const titles = [...new Set(sourceLessons.map((lesson) => lesson.title))]; const choices = [source.lesson.title, ...titles.filter((title) => title !== source.lesson.title).slice(0, 3)]; const options = choices.map((title) => ({ title, sort: Math.random() })).sort((a, b) => a.sort - b.sort).map((item) => item.title); return { exam_id: exam.id, question: `Which section covers this learning point: “${source.text}”?`, options, correct_index: options.indexOf(source.lesson.title), position: index + 1 }; });
-        const { error: questionError } = await supabase.from('exam_questions').insert(rows); if (questionError) { await supabase.from('exams').delete().eq('id', exam.id); setBusy(event.currentTarget, false); return toast(questionError.message, 'err'); } m.close(); toast('Draft created. Review the questions and publish when ready.', 'ok'); editModuleQuiz(module, exam);
+      if (module.is_published === false || sourceLessons.some((lesson) => lesson.is_published === false)) return toast('Publish the reviewed module and lessons before generating its assessment.', 'err');
+      if (!sourceLessons.length || sourceLessons.some((lesson) => !String(lesson.content || '').trim())) return toast('Add lesson notes to every lesson before generating a grounded quiz.', 'err');
+      const m = modal({ title: 'Generate quiz draft with AI', body: `<p>The AI will draft four multiple-choice, two true-or-false, and one short-answer question from this module’s lesson notes. The draft stays unpublished until you review it.</p><div class="alert info">Tutor review of every question and answer key is required before publication.</div>`, actions: '<button class="btn btn-lime" id="makeAutoQuiz">Generate draft</button>' });
+      m.el.querySelector('#makeAutoQuiz').addEventListener('click', async (event) => {
+        setBusy(event.currentTarget,true,'Generating');
+        let questions;
+        try {
+          const context = sourceLessons.map((lesson) => `Lesson: ${lesson.title}\n${String(lesson.content || '').slice(0,3500)}`).join('\n\n').slice(0,5500);
+          const ai = await requestGroqAi({action:'quiz_generate',course_id:selectedCourse,context,input:'Create exactly seven distinct questions based only on these approved lesson notes: four multiple_choice questions with exactly four options and one exact answer, two true_false questions with options exactly ["True","False"] and answer exactly "True" or "False", and one short_answer question with options [] and a concise canonical answer key. For every question include a clear explanation and difficulty. Return exactly seven questions.'});
+          questions = Array.isArray(ai.result.questions) ? ai.result.questions : [];
+        } catch (aiError) { setBusy(event.currentTarget,false); return toast(aiError.message || 'The AI could not generate the quiz.', 'err'); }
+        const normalized = questions.map((question) => String(question.question || '').trim().toLowerCase());
+        const validQuestion = (question) => {
+          if (!question.question?.trim() || !question.answer?.trim() || !Array.isArray(question.options)) return false;
+          if (question.type === 'short_answer') return question.options.length === 0;
+          if (question.type === 'true_false') return question.options.length === 2 && question.options[0] === 'True' && question.options[1] === 'False' && ['true','false'].includes(question.answer.toLowerCase());
+          return question.type === 'multiple_choice' && question.options.length === 4 && question.options.every((option) => typeof option === 'string' && option.trim()) && question.options.some((option) => option.trim() === question.answer.trim());
+        };
+        const typeCounts = questions.reduce((counts, question) => ({ ...counts, [question.type]: (counts[question.type] || 0) + 1 }), {});
+        const valid = questions.length === 7 && new Set(normalized).size === 7 && questions.every(validQuestion) && typeCounts.multiple_choice === 4 && typeCounts.true_false === 2 && typeCounts.short_answer === 1;
+        if (!valid) { setBusy(event.currentTarget,false); return toast('The AI returned an incomplete or inconsistent quiz. Try generating it again.', 'err'); }
+        const { data: exam, error: examError } = await supabase.from('exams').insert({course_id:selectedCourse,module_id:module.id,is_final:false,title:`Module ${module.position}: ${module.title} Quiz`,instructions:'AI-generated draft from lesson notes. Tutor review is required before publication.',duration_min:13,pass_mark:50,published:false}).select('*').single();
+        if (examError) { setBusy(event.currentTarget,false); return toast(examError.message,'err'); }
+        const rows = questions.map((question,index) => ({exam_id:exam.id,question:question.question.trim(),options:question.type === 'short_answer' ? [] : question.options.map((option)=>option.trim()),correct_index:question.type === 'short_answer' ? -1 : question.type === 'true_false' ? (question.answer.toLowerCase() === 'true' ? 0 : 1) : question.options.findIndex((option)=>option.trim()===question.answer.trim()),short_answer_key:question.type === 'short_answer' ? question.answer.trim().slice(0,1200) : null,answer_explanation:String(question.explanation || '').slice(0,2000),question_type:question.type,difficulty:question.difficulty,position:index+1}));
+        const { error: questionError } = await supabase.from('exam_questions').insert(rows);
+        if (questionError) { await supabase.from('exams').delete().eq('id',exam.id); setBusy(event.currentTarget,false); return toast(questionError.message,'err'); }
+        m.close(); toast('Unpublished quiz draft created. Review all seven questions and answer keys before publishing.','ok'); editModuleQuiz(module,exam);
       });
     }));
     $('panel').querySelectorAll('[data-add-lesson]').forEach((button) => button.addEventListener('click', () => {
       const module = moduleRows.find((item) => item.id === button.dataset.addLesson);
-      const formModal = modal({ title: `Add section to ${module.title}`, body: '<form id="builderLessonForm"><div class="field"><label for="blTitle">Section title</label><input class="input" id="blTitle" required maxlength="160"></div><div class="field"><label for="blNotes">Lesson notes</label><textarea class="input" id="blNotes" maxlength="12000"></textarea></div><div class="field"><label for="blVideo">Video URL (optional)</label><input class="input" id="blVideo" type="url" placeholder="https://"></div><div class="field"><label for="blVideoFile">Or upload video from this device (up to 500 MB)</label><input class="input" id="blVideoFile" type="file" accept="video/*"></div><div class="field"><label for="blDuration">Duration in minutes</label><input class="input" id="blDuration" type="number" min="0"></div><label class="check"><input type="checkbox" id="blPreview"> Free preview</label></form>', actions: '<button class="btn btn-lime" id="saveLesson">Add section</button>' });
+      const formModal = modal({ title: `Add lesson to ${module.title}`, body: '<form id="builderLessonForm"><div class="field"><label for="blTitle">Lesson title</label><input class="input" id="blTitle" required maxlength="160"></div><div class="field"><label for="blNotes">Lesson notes</label><textarea class="input" id="blNotes" maxlength="12000"></textarea></div><div class="field"><label for="blVideo">Video URL (optional)</label><input class="input" id="blVideo" type="url" placeholder="https://"></div><div class="field"><label for="blVideoFile">Or upload video from this device (up to 500 MB)</label><input class="input" id="blVideoFile" type="file" accept="video/*"></div><div class="field"><label for="blDuration">Duration in minutes</label><input class="input" id="blDuration" type="number" min="0"></div><label class="check"><input type="checkbox" id="blPreview"> Free preview</label></form>', actions: '<button class="btn btn-lime" id="saveLesson">Add lesson</button>' });
       formModal.el.querySelector('#saveLesson').addEventListener('click', async (event) => {
         const title = formModal.el.querySelector('#blTitle').value.trim();
         const video = formModal.el.querySelector('#blVideo').value.trim();
         const videoFile = formModal.el.querySelector('#blVideoFile').files[0];
-        if (!title) return toast('Enter a section title.', 'err');
+        if (!title) return toast('Enter a lesson title.', 'err');
         if (video && !/^https?:\/\//i.test(video)) return toast('Video URLs must start with https:// or http://.', 'err');
         if (video && videoFile) return toast('Choose either a video URL or upload a video file.', 'err');
         if (videoFile && (!videoFile.type.startsWith('video/') || videoFile.size > 500 * 1024 * 1024)) return toast('Choose a video file up to 500 MB.', 'err');
@@ -892,39 +1195,68 @@ if (!configured) {
     });
   }
 
+  async function roleManagement() {
+    const roles = [
+      ['Super administrator', 'Full platform administration, role assignment, staff invitations, security and policy settings.'],
+      ['Administrator', 'Manage courses, learners, tutors, payments, events, content, marketing and system monitoring.'],
+      ['Tutor', 'Manage assigned courses, lessons, resources, assessments and grading; view learners in assigned courses.'],
+      ['Event manager', 'Verify tickets and manage attendance only for assigned events.'],
+      ['Participant / student', 'Access own enrolments, lessons, submissions, results, certificates and account settings.'],
+    ];
+    $('panel').innerHTML = `<section class="panel"><div class="dashboard-section-head"><div><span class="dashboard-kicker">Access control</span><h2>Roles and permissions</h2><p class="muted">Role descriptions are a guide; database policies and authenticated server functions remain the authority for access.</p></div></div><div class="table-wrap"><table class="data"><thead><tr><th>Role</th><th>Access summary</th></tr></thead><tbody>${roles.map(([role, access]) => `<tr><td><strong>${esc(role)}</strong></td><td>${esc(access)}</td></tr>`).join('')}</tbody></table></div><div class="alert info" style="margin-top:18px">Only super administrators can assign or change staff roles. Assign the least privilege needed; a role change takes effect through backend authorization, not just sidebar visibility.</div><button class="btn btn-dark" type="button" data-v="users">${icon('users', '', 16)}Manage accounts and role assignments</button></section>`;
+  }
+
   async function myNotifications() {
-    const { data, error } = await supabase.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending: false }).limit(100);
-    if (error) return $('panel').innerHTML = empty('Notifications unavailable', error.message);
+    const [{ data, error }, { data: preferences, error: preferenceError }] = await Promise.all([
+      supabase.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending: false }).limit(100),
+      supabase.from('notification_preferences').select('*').eq('user_id', me.id).maybeSingle(),
+    ]);
+    if (error) return $('panel').innerHTML = empty('Notifications unavailable', 'We could not load your notifications. Please try again later.');
+    const prefChecked = (key) => preferences?.[key] !== false ? 'checked' : '';
+    const preferenceForm = preferenceError ? '<div class="alert info">Notification preferences are unavailable. Apply the learning notifications database migration to enable them.</div>' : `<form id="staffNotificationPrefsForm"><div class="notification-pref-grid"><label class="notification-pref"><input type="checkbox" name="course_updates" ${prefChecked('course_updates')}><span>Course announcements and new lessons</span></label><label class="notification-pref"><input type="checkbox" name="assignment_updates" ${prefChecked('assignment_updates')}><span>Assignment updates and grading</span></label><label class="notification-pref"><input type="checkbox" name="assessment_results" ${prefChecked('assessment_results')}><span>Quiz results</span></label><label class="notification-pref"><input type="checkbox" name="event_updates" ${prefChecked('event_updates')}><span>Event tickets and updates</span></label><label class="notification-pref"><input type="checkbox" name="general" ${prefChecked('general')}><span>Other platform notices</span></label><label class="notification-pref"><input type="checkbox" name="email_updates" ${prefChecked('email_updates')}><span>Email me these platform notifications</span></label></div><button class="btn btn-dark" type="submit">Save preferences</button></form>`;
     const unread = (data || []).filter((row) => !row.read);
     const visible = staffNotificationFilter === 'unread' ? (data || []).filter((row) => !row.read) : data || [];
-    $('panel').innerHTML = `<section class="notifications-page"><header class="notifications-heading"><div><span class="eyebrow">YOUR UPDATES</span><h2>Notifications</h2><p>${unread.length ? `${unread.length} unread updates` : 'You have read all your updates.'}</p></div>${unread.length ? '<button class="btn btn-outline btn-sm" data-staff-read-all>Mark all as read</button>' : ''}</header><div class="message-filters" role="group" aria-label="Notification filter"><button data-staff-notice-filter="all" class="${staffNotificationFilter === 'all' ? 'active' : ''}">All</button><button data-staff-notice-filter="unread" class="${staffNotificationFilter === 'unread' ? 'active' : ''}">Unread</button></div><div class="notification-list">${visible.map((row) => `<article class="notification-card ${row.read ? '' : 'unread'}"><span class="notification-icon">${icon('bell','',18)}</span><div class="notification-content"><div class="notification-title-row"><h3>${esc(row.title)}</h3><span class="notification-state ${row.read ? '' : 'new'}">${row.read ? 'Read' : 'New'}</span></div><p>${esc(row.body || '')}</p><time>${fmtDate(row.created_at,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time></div><div class="notification-actions">${row.link ? `<a class="btn btn-outline btn-sm" href="${safeLink(row.link)}">Open</a>` : ''}${!row.read ? `<button class="btn btn-ghost btn-sm" data-staff-read="${row.id}">Mark read</button>` : ''}</div></article>`).join('') || '<div class="empty"><h3>No notifications in this view</h3><p>Important course and message updates will appear here.</p></div>'}</div></section>`;
+    $('panel').innerHTML = `<section class="notifications-page"><header class="notifications-heading"><div><span class="eyebrow">YOUR UPDATES</span><h2>Notifications</h2><p>${unread.length ? `${unread.length} unread updates` : 'You have read all your updates.'}</p></div>${unread.length ? '<button class="btn btn-outline btn-sm" data-staff-read-all>Mark all as read</button>' : ''}</header><div class="panel"><h3>Notification preferences</h3><p class="muted">Choose which platform updates you receive in-app and by email.</p>${preferenceForm}<p class="hint">Email updates require the institute’s email delivery service to be configured.</p></div><div class="message-filters" role="group" aria-label="Notification filter"><button data-staff-notice-filter="all" class="${staffNotificationFilter === 'all' ? 'active' : ''}">All</button><button data-staff-notice-filter="unread" class="${staffNotificationFilter === 'unread' ? 'active' : ''}">Unread</button></div><div class="notification-list">${visible.map((row) => `<article class="notification-card ${row.read ? '' : 'unread'}"><span class="notification-icon">${icon('bell','',18)}</span><div class="notification-content"><div class="notification-title-row"><h3>${esc(row.title)}</h3><span class="notification-state ${row.read ? '' : 'new'}">${row.read ? 'Read' : 'New'}</span></div><p>${esc(row.body || '')}</p><time>${fmtDate(row.created_at,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time></div><div class="notification-actions">${row.link ? `<a class="btn btn-outline btn-sm" href="${safeLink(row.link)}">Open</a>` : ''}${!row.read ? `<button class="btn btn-ghost btn-sm" data-staff-read="${row.id}">Mark read</button>` : ''}</div></article>`).join('') || '<div class="empty"><h3>No notifications in this view</h3><p>Important course and message updates will appear here.</p></div>'}</div></section>`;
+    $('panel').querySelector('#staffNotificationPrefsForm')?.addEventListener('submit', async (event) => {
+      event.preventDefault(); const button = event.currentTarget.querySelector('[type="submit"]'); setBusy(button,true,'Saving');
+      const form = event.currentTarget; const prefs = Object.fromEntries(['course_updates','assignment_updates','assessment_results','event_updates','general','email_updates'].map((key) => [key,form.elements[key].checked]));
+      const { error: saveError } = await supabase.from('notification_preferences').upsert({user_id:me.id,...prefs,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+      setBusy(button,false); if (saveError) toast('Could not save notification preferences. Apply the learning notifications migration first.','err'); else toast('Notification preferences saved','ok');
+    });
     $('panel').querySelectorAll('[data-staff-notice-filter]').forEach((button) => button.addEventListener('click', () => { staffNotificationFilter = button.dataset.staffNoticeFilter; myNotifications(); }));
     $('panel').querySelector('[data-staff-read-all]')?.addEventListener('click', async () => { const { error: updateError } = await supabase.from('notifications').update({ read: true }).eq('user_id', me.id).eq('read', false); if (updateError) toast(updateError.message,'err'); else myNotifications(); });
     $('panel').querySelectorAll('[data-staff-read]').forEach((button) => button.addEventListener('click', async () => { const { error: updateError } = await supabase.from('notifications').update({ read: true }).eq('id',button.dataset.staffRead).eq('user_id',me.id); if (updateError) toast(updateError.message,'err'); else myNotifications(); }));
   }
   async function go(v) {
-    if (messagingCleanup) { await messagingCleanup(); messagingCleanup = null; }
     const hashParts = String(v || '').split('?'); const requestedConversation = new URLSearchParams(hashParts[1] || '').get('conversation');
-    if (hashParts[0] === 'messages') v = 'staff-inbox';
-    if (tutorGroupChannel && v !== 'tutor-groups') { supabase.removeChannel(tutorGroupChannel); tutorGroupChannel = null; }
-    if (tutorGroupPresence && v !== 'tutor-groups') { clearTimeout(tutorTypingTimer); tutorGroupPresence.stop(); tutorGroupPresence = null; activeTutorGroupId = null; }
-    v = v || 'dash'; const profileView = v === 'tutor-profile' && me.role === T; const cardView = v === 'staff-id'; const builderView = v === 'builder' && myRank >= 1; const inboxView = v === 'staff-inbox'; const notificationsView = v === 'my-notifications'; const groupsView = v === 'tutor-groups' && me.role === T; const studentCardsView = v === 'student-id-directory' && myRank >= 2; if (v !== 'dash' && v !== 'site' && !profileView && !cardView && !builderView && !inboxView && !notificationsView && !groupsView && !studentCardsView && !allowed.find(([k]) => k === v)) v = 'dash'; if (v === 'site' && myRank < 3) v = 'dash';
+    v = v || 'dash';
+    if (['staff-id','student-id-directory','staff-inbox','tutor-groups','discussions','messages'].includes(v)) v = 'dash';
+    const profileView = v === 'tutor-profile' && me.role === T;
+    const builderView = v === 'builder' && myRank >= 1;
+    const notificationsView = v === 'my-notifications';
+    const communityView = v === 'community-view' && me.role === T;
+    const rolesView = v === 'roles' && myRank >= 3;
+    const aiConfigView = v === 'ai-config' && myRank >= 2;
+    const aiUsageView = v === 'ai-usage' && myRank >= 2;
+    const analyticsView = v === 'analytics' && myRank >= 2;
+    if (v !== 'dash' && v !== 'site' && !profileView && !builderView && !notificationsView && !communityView && !rolesView && !aiConfigView && !aiUsageView && !analyticsView && !allowed.find(([k]) => k === v)) v = 'dash';
+    if (v === 'site' && myRank < 3) v = 'dash';
     activeAdminView = v;
     document.querySelectorAll('[data-v]').forEach((b) => b.classList?.contains('side-link') && b.setAttribute('aria-current', b.dataset.v === v));
-    $('panelTitle').textContent = v === 'dash' ? 'Overview' : v === 'site' ? 'Website content' : profileView ? 'My tutor profile' : cardView ? 'My staff ID' : builderView ? 'Course builder' : inboxView ? 'Messages' : notificationsView ? 'My notifications' : groupsView ? 'Course discussions' : studentCardsView ? 'Student ID cards' : E[v].t; toggle(false);
-    history.replaceState(null, '', `#${v}${inboxView && requestedConversation ? `?conversation=${encodeURIComponent(requestedConversation)}` : ''}`);
-    try { await (v === 'dash' ? dash() : v === 'site' ? site() : profileView ? tutorProfile() : cardView ? staffIdCard() : builderView ? courseBuilder() : inboxView ? staffInbox(requestedConversation) : notificationsView ? myNotifications() : groupsView ? tutorGroups(null) : studentCardsView ? studentIdDirectory() : list(v)); } catch (er) { console.error(er); $('panel').innerHTML = empty('Something went wrong', 'Refresh the page and try again.'); }
+    $('panelTitle').textContent = v === 'dash' ? 'Dashboard' : v === 'site' ? 'Platform settings' : analyticsView ? 'System analytics' : rolesView ? 'Roles and permissions' : profileView ? 'My tutor profile' : builderView ? 'Course builder' : notificationsView ? 'My notifications' : communityView ? 'Community groups' : aiConfigView ? 'AI configuration' : aiUsageView ? 'AI usage monitoring' : E[v].t; toggle(false);
+    history.replaceState(null, '', `#${v}`);
+    try { await (v === 'dash' ? dash() : v === 'site' ? site() : analyticsView ? analytics() : rolesView ? roleManagement() : profileView ? tutorProfile() : builderView ? courseBuilder() : notificationsView ? myNotifications() : communityView ? communityBrowse() : aiConfigView ? aiConfiguration() : aiUsageView ? aiUsage() : list(v)); } catch (er) { console.error(er); $('panel').innerHTML = empty('Something went wrong', 'Refresh the page and try again.'); }
   }
   document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-v]'); if (b) go(b.dataset.v); });
   addEventListener('hashchange', () => go(location.hash.slice(1)));
   go(location.hash.slice(1));
   const adminLiveChannel = supabase.channel(`admin-dashboard-live-${me.id}`, { config: { private: true } });
-  ['profiles','courses','enrollments','payments','assignment_submissions','notifications','contact_messages','certificates','tutor_group_posts','course_discussions'].forEach((table) => adminLiveChannel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+  ['profiles','courses','enrollments','payments','assignment_submissions','notifications','certificates'].forEach((table) => adminLiveChannel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
     if (activeAdminView === 'dash' && !adminOverviewRefresh) adminOverviewRefresh = setTimeout(() => { adminOverviewRefresh = null; go('dash'); }, 450);
     if (table === 'notifications' && activeAdminView === 'my-notifications') myNotifications();
   }));
-  adminLiveChannel.subscribe((status) => {
-    if (status === 'SUBSCRIBED') setLiveStatus('is-live', 'Live');
-    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setLiveStatus('is-offline', 'Reconnecting');
-  });
+  adminLiveChannel.subscribe();
+  setInterval(() => {
+    if (activeAdminView === 'analytics') go('analytics');
+  }, 60_000);
 }

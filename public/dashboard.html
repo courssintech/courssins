@@ -28,6 +28,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap"></noscript>
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/responsive.css">
+<link rel="stylesheet" href="assets/css/premium.css">
+<link rel="manifest" href="/manifest.webmanifest">
 <script>document.documentElement.classList.add('js')</script>
 
 <script src="https://cdn.cookiehub.eu/c2/a0016063.js"></script>
@@ -46,8 +48,8 @@ window.cookiehub.load(cpm);
 <div class="app"><aside class="sidebar" id="sidebar" aria-label="Student navigation">
 <a class="logo" href="index.html"><img src="assets/images/logo-mark.svg" width="38" height="38" alt=""><span class="logo-text">Courssins</span></a>
 <div id="sideNav"></div>
-<div class="side-foot"><a class="side-link" href="index.html"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Back to website</a><button class="side-link" id="signOutBtn" type="button"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Log out</button></div></aside>
-<div class="app-main"><div class="app-top"><div style="display:flex;gap:14px;align-items:center"><button class="icon-btn app-menu-btn" id="menuBtn" aria-label="Open menu" type="button"><svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><h1 id="panelTitle">Dashboard</h1></div><div class="app-top-actions"><div id="notificationBell"></div><div id="whoami" class="muted"></div></div></div>
+<div class="side-foot"><a class="side-link" href="index.html" aria-label="Back to website" title="Back to website"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="side-link-label">Back to website</span></a><button class="side-link" id="signOutBtn" type="button" aria-label="Log out" title="Log out"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="side-link-label">Log out</span></button></div></aside>
+<div class="app-main"><div class="app-top"><div style="display:flex;gap:14px;align-items:center"><button class="icon-btn app-menu-btn" id="menuBtn" aria-label="Collapse navigation" aria-expanded="true" type="button"><svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><h1 id="panelTitle">Dashboard</h1></div><div class="app-top-actions"><div id="notificationBell"></div><a id="profileLink" class="dashboard-profile" href="dashboard.html#settings" aria-label="Open account settings"><span id="whoami" class="dashboard-profile-name">Learner</span><span class="dashboard-profile-avatar" id="profileAvatar" aria-hidden="true"></span></a></div></div>
 <div id="panel" aria-live="polite"><div class="card skeleton" style="min-height:300px"></div></div></div></div>
 </main>
 
