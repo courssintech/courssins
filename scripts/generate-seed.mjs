@@ -9,11 +9,7 @@ tutors.forEach((t, i) => out.push(`insert into public.tutors (slug, full_name, t
 out.push('');
 for (const c of courses) {
   out.push(`insert into public.courses (slug, title, category, icon, short_description, description, duration, price, currency, tutor_id, image_url, outcomes, requirements, faqs, assessment_info, certificate_info, featured, published, sort_order) values (${[q(c.slug), q(c.title), q(c.category), q(c.icon), q(c.short_description), q(c.description), q(c.duration), c.price, q(c.currency), `(select id from public.tutors where slug = ${q(c.tutor_slug)})`, q(c.image_url), j(c.outcomes), j(c.requirements), j(c.faqs), q(c.assessment_info), q(c.certificate_info), c.featured, 'true', c.sort_order].join(', ')}) on conflict (slug) do nothing;`);
-  for (const m of c.modules) {
-    const cid = `(select id from public.courses where slug = ${q(c.slug)})`;
-    out.push(`insert into public.course_modules (course_id, title, summary, topics, position) select ${cid}, ${q(m.title)}, ${q(m.summary)}, ${j(m.topics)}, ${m.position} where not exists (select 1 from public.course_modules where course_id = ${cid} and position = ${m.position});`);
-    m.topics.forEach((tp, k) => out.push(`insert into public.lessons (course_id, module_id, title, content, position) select ${cid}, (select id from public.course_modules where course_id = ${cid} and position = ${m.position}), ${q(tp)}, ${q('This lesson covers: ' + tp.toLowerCase() + '. Your tutor will add notes and videos from the admin panel.')}, ${m.position * 10 + k} where not exists (select 1 from public.lessons where course_id = ${cid} and title = ${q(tp)});`));
-  }
+  // Courses ship with no modules or lessons: tutors build the curriculum from scratch in the dashboard.
 }
 out.push(`insert into public.course_tutors (course_id, tutor_id) select id, tutor_id from public.courses where tutor_id is not null on conflict (course_id, tutor_id) do nothing;`);
 out.push('');
