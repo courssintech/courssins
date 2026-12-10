@@ -85,6 +85,18 @@ window.cookiehub.load(cpm);
 <div class="section-head"><div><span class="eyebrow outline">Programmes</span><h2 id="coursesTitle" style="margin-top:16px" data-reveal>Courses that lead to real work</h2></div><a class="btn btn-outline" href="courses.html">View all courses</a></div>
 <div class="grid grid-3" id="homeCourses"><div class="card skeleton"></div><div class="card skeleton"></div><div class="card skeleton"></div></div></div></section>
 
+<section class="section tutor-request-section" data-home-section="tutor-request" aria-labelledby="tutorRequestTitle"><div class="container tutor-request-layout">
+<div class="tutor-request-copy"><span class="eyebrow outline">Personal guidance</span><h2 id="tutorRequestTitle" data-reveal>Request a course tutor</h2><p class="lead">Tell us which course you want to take. Our team will follow up using your email or WhatsApp to help you get started.</p><p class="muted">Your request is shared only with authorised Courssins administrators for follow-up.</p></div>
+<form class="tutor-request-form" id="courseTutorRequest" aria-describedby="tutorRequestPrivacy">
+<div class="field"><label for="tutorRequestName">Full name</label><input class="input" id="tutorRequestName" name="name" autocomplete="name" maxlength="120" required></div>
+<div class="row-2"><div class="field"><label for="tutorRequestEmail">Email address</label><input class="input" id="tutorRequestEmail" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+<div class="field"><label for="tutorRequestWhatsApp">WhatsApp number</label><input class="input" id="tutorRequestWhatsApp" name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" pattern="[+0-9() .-]{7,32}" title="Enter a valid phone number, including country code if possible." maxlength="32" required></div></div>
+<div class="field"><label for="tutorRequestCourse">Preferred course</label><select class="input" id="tutorRequestCourse" name="course" required><option value="">Loading courses…</option></select></div>
+<label class="tutor-request-consent"><input id="tutorRequestConsent" name="contact_consent" type="checkbox" required><span>I agree that Courssins may use these details to contact me about this course request.</span></label>
+<p id="tutorRequestPrivacy" class="hint">Submitting this form does not enrol you in a course.</p>
+<button class="btn btn-lime btn-lg" type="submit">Request a tutor</button><p class="form-msg" id="tutorRequestMessage" role="status" aria-live="polite"></p>
+</form></div></section>
+
 <section class="section" data-home-section="videos" aria-labelledby="homeVideosTitle" hidden><div class="container">
 <div class="section-head"><div><span class="eyebrow outline">From Courssins</span><h2 id="homeVideosTitle" style="margin-top:16px">Videos and updates</h2></div></div>
 <div class="grid grid-3" id="homepageVideos"></div></div></section>

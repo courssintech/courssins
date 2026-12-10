@@ -1,5 +1,6 @@
 import { getSettings, getCourses, getTutors, getPosts, getTestimonials, getHomepageVideos } from './api.js';
 import { courseCard, tutorCard, postCard, esc, icon, empty, arr, videoEmbed } from './ui.js';
+import { supabase, configured } from './supabase.js';
 import { refresh } from './fx.js';
 import { carousel } from './fx.js';
 
@@ -47,6 +48,50 @@ if (m.text) $('memberText').textContent = m.text;
 refresh();
 
 const [courses, tutors, posts, testimonials, homepageVideos] = await Promise.all([getCourses(), getTutors(), getPosts(3), getTestimonials(), getHomepageVideos()]);
+const tutorRequestForm = $('courseTutorRequest');
+if (tutorRequestForm) {
+  const courseSelect = $('tutorRequestCourse');
+  const requestableCourses = courses.filter((course) => course.slug && course.title && course.published !== false);
+  courseSelect.innerHTML = `<option value="">Choose a course</option>${requestableCourses.map((course) => `<option value="${esc(course.slug)}">${esc(course.title)}${course.is_active === false ? ' (Coming soon)' : ''}</option>`).join('')}`;
+  if (!requestableCourses.length) courseSelect.disabled = true;
+  tutorRequestForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const message = $('tutorRequestMessage');
+    const button = tutorRequestForm.querySelector('button[type="submit"]');
+    if (!configured || !supabase || !requestableCourses.length) {
+      message.className = 'form-msg err';
+      message.textContent = 'Course requests are temporarily unavailable. Please try again later.';
+      return;
+    }
+    button.disabled = true;
+    message.className = 'form-msg';
+    message.textContent = '';
+    try {
+      const { error } = await supabase.rpc('submit_course_tutor_request', {
+        p_full_name: $('tutorRequestName').value.trim(),
+        p_email: $('tutorRequestEmail').value.trim(),
+        p_whatsapp: $('tutorRequestWhatsApp').value.trim(),
+        p_course_slug: courseSelect.value,
+        p_contact_consent: $('tutorRequestConsent').checked,
+      });
+      if (error) {
+        console.warn('[courssins] Course tutor request failed:', error.code || 'request_failed');
+        message.className = 'form-msg err';
+        message.textContent = 'We could not submit your request right now. Please try again later.';
+        return;
+      }
+      tutorRequestForm.reset();
+      message.className = 'form-msg ok';
+      message.textContent = 'Thanks! Your request has been sent to our team. We will contact you about the course.';
+    } catch {
+      console.warn('[courssins] Course tutor request failed: network_error');
+      message.className = 'form-msg err';
+      message.textContent = 'We could not submit your request right now. Please try again later.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
 const comingSoonCourses = courses.filter((c) => c.is_active === false);
 const featuredCourses = courses.filter((c) => c.featured && c.is_active !== false);
 const homeCourses = [...comingSoonCourses, ...featuredCourses].slice(0, 6);
@@ -64,7 +109,7 @@ if (testimonials.length) {
   testimonialSection.hidden = false;
   $('testimonialGrid').innerHTML = testimonials.map((item) => `<article class="review" data-reveal>${item.image_url ? `<img src="${esc(item.image_url)}" alt="" width="56" height="56" style="width:56px;height:56px;object-fit:cover;border-radius:50%">` : ''}<blockquote style="margin-top:12px">${esc(item.quote)}</blockquote><p class="muted" style="margin-top:12px;font-size:.9rem"><strong>${esc(item.name)}</strong>${item.programme ? ` · ${esc(item.programme)}` : ''}</p></article>`).join('');
 }
-const defaultSections = ['stats', 'talent', 'why', 'courses', 'videos', 'tutors', 'testimonials', 'blog', 'membership'];
+const defaultSections = ['stats', 'talent', 'why', 'courses', 'tutor-request', 'videos', 'tutors', 'testimonials', 'blog', 'membership'];
 const sectionSettings = new Map((Array.isArray(S.home_sections) ? S.home_sections : []).map((section) => [section.key, section]));
 const sectionNodes = [...document.querySelectorAll('[data-home-section]')];
 sectionNodes.forEach((node) => {

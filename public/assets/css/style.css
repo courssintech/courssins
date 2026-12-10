@@ -252,6 +252,16 @@ html:not(.js) [data-reveal="img"] > img { clip-path: none; transform: none; }
 .member-form .btn { height: 48px; }
 .form-msg { min-height: 1.5em; margin-top: 14px; font-size: .95rem; font-weight: 600; } .form-msg.ok { color: var(--ok); } .form-msg.err { color: var(--danger); }
 
+/* ---------- course tutor request ---------- */
+.tutor-request-section { background: radial-gradient(ellipse at 4% 12%, rgba(197, 248, 42, .12), transparent 34%), radial-gradient(ellipse at 96% 90%, rgba(138, 123, 255, .1), transparent 38%); }
+.tutor-request-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: clamp(24px, 5vw, 72px); }
+.tutor-request-copy h2 { max-width: 14ch; margin-top: 16px; }
+.tutor-request-form { padding: clamp(20px, 4vw, 36px); border: 1px solid var(--line); border-radius: var(--r-lg); background: rgba(255, 255, 255, .94); box-shadow: var(--shadow); }
+.tutor-request-consent { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
+.tutor-request-consent input { flex: none; margin-top: 4px; }
+.tutor-request-form > .btn { margin-top: 8px; }
+@media (max-width: 800px) { .tutor-request-layout { grid-template-columns: 1fr; } }
+
 /* ---------- footer ---------- */
 .site-footer { background: var(--ink); color: #fff; border-radius: var(--r-xl) var(--r-xl) 0 0; padding: clamp(56px, 7vw, 96px) 0 32px; margin-top: 0; }
 .site-footer .footer-grid { display: grid; grid-template-columns: 1.7fr repeat(4, 1fr); gap: 40px; }
@@ -476,11 +486,13 @@ table.data { width: 100%; border-collapse: collapse; font-size: .925rem; min-wid
 .toast { background: var(--ink); color: #fff; padding: 14px 18px; border-radius: 16px; font-weight: 600; font-size: .95rem; transform: translateY(12px); opacity: 0; transition: transform .35s var(--ease), opacity .3s; box-shadow: var(--shadow); border-left: 5px solid var(--lime); } .toast.in { transform: none; opacity: 1; } .toast-err { border-left-color: var(--danger); } .toast-ok { border-left-color: var(--lime); }
 
 /* ---------- certificate ---------- */
-.cert { background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; padding: clamp(14px, 3vw, 28px); aspect-ratio: 1.414 / 1; width: 100%; font-family: 'Plus Jakarta Sans', var(--font), sans-serif; }
-.cert-in { height: 100%; border: 1.5px solid var(--ink); padding: clamp(22px, 4vw, 48px); display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 20px; text-align: center; background: radial-gradient(circle at 90% 8%, var(--lime-100), transparent 40%); }
-.cert h3 { font-size: clamp(1.1rem, 3vw, 2rem); } .cert .who { font-size: clamp(1.4rem, 4.4vw, 3rem); font-weight: 800; letter-spacing: -.03em; border-bottom: 3px solid var(--lime); padding: 0 24px 4px; } .cert small { color: var(--muted); font-size: clamp(.65rem, 1.4vw, .85rem); }
-.cert-sign { display: flex; justify-content: space-around; width: 100%; gap: 16px; } .cert-sign div { border-top: 1.5px solid var(--ink); padding-top: 6px; min-width: 30%; font-size: clamp(.65rem, 1.5vw, .85rem); }
-.cert-signature { display: block; width: min(190px, 100%); height: 48px; object-fit: contain; margin: 0 auto 4px; }
+.cert { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse at 0% 100%, rgba(138, 123, 255, .13), transparent 42%), radial-gradient(ellipse at 100% 0%, rgba(197, 248, 42, .2), transparent 42%), #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; padding: clamp(14px, 3vw, 28px); aspect-ratio: 1.414 / 1; width: 100%; font-family: 'Plus Jakarta Sans', var(--font), sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cert-in { position: relative; z-index: 1; height: 100%; min-height: 0; border: 1.5px solid var(--ink); padding: clamp(14px, 3vw, 40px); display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: clamp(10px, 2vw, 18px); text-align: center; background: radial-gradient(ellipse at 100% 0%, rgba(197, 248, 42, .12), transparent 42%), radial-gradient(ellipse at 0% 100%, rgba(138, 123, 255, .08), transparent 38%), rgba(255, 255, 255, .94); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cert-in > * { max-width: 100%; min-width: 0; }
+.cert h3 { font-size: clamp(1.1rem, 3vw, 2rem); overflow-wrap: anywhere; } .cert .who { max-width: 100%; font-size: clamp(1.4rem, 4.4vw, 3rem); font-weight: 800; letter-spacing: -.03em; border-bottom: 3px solid var(--lime); padding: 0 clamp(8px, 2vw, 24px) 4px; overflow-wrap: anywhere; } .cert small { color: var(--muted); font-size: clamp(.65rem, 1.4vw, .85rem); }
+.cert-sign { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; width: 100%; gap: clamp(8px, 2vw, 16px); }
+.cert-sign > div { border-top: 1.5px solid var(--ink); padding-top: 6px; min-width: 0; max-width: 100%; font-size: clamp(.65rem, 1.5vw, .85rem); overflow-wrap: anywhere; text-align: center; }
+.cert-signature { display: block; width: min(190px, 100%); max-width: 100%; height: 48px; object-fit: contain; margin: 0 auto 4px; }
 .certificate-modal .modal-card { transform: none !important; transition: none; }
 .certificate-modal .modal-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .verify-result { border: 2px solid var(--ink); border-radius: var(--r-lg); padding: 28px; box-shadow: 10px 10px 0 var(--lime); margin-top: 28px; }
@@ -494,11 +506,11 @@ table.data { width: 100%; border-collapse: collapse; font-size: .925rem; min-wid
 .sample-signature { position: relative; z-index: 1; align-items: flex-end; }
 .sample-sign-block { border: 0 !important; padding-top: 0 !important; display: flex; flex-direction: column; align-items: center; }
 .sample-sign-image img { display: block; max-width: 190px; max-height: 48px; object-fit: contain; margin: 0 auto 4px; }
-.sample-sign-block strong { border-top: 1.5px solid var(--ink); padding-top: 6px; min-width: 220px; font-weight: 600; }
+.sample-sign-block strong { width: min(100%, 240px); max-width: 100%; border-top: 1.5px solid var(--ink); padding-top: 6px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sample-sign-block small { display: block; }
 .sample-watermark { position: absolute; z-index: 2; inset: 38% 0 auto; color: #a72b2b; opacity: .18; text-align: center; font-size: clamp(3rem, 12vw, 8rem); font-weight: 900; letter-spacing: .16em; transform: rotate(-12deg); pointer-events: none; }
 .sample-caption { margin-top: 14px; text-align: center; color: var(--muted); font-size: .9rem; }
-@media (max-width: 600px) { .sample-certificate { aspect-ratio: auto; min-height: 340px; } .sample-certificate .cert-in { min-height: 300px; } }
+@media (max-width: 600px) { .cert { aspect-ratio: auto; min-height: 400px; } .cert-in { height: auto; min-height: 360px; } .sample-certificate { min-height: 340px; } .sample-certificate .cert-in { min-height: 300px; } }
 
 /* ---------- reveal ---------- */
 .js [data-reveal]:not([data-reveal="img"]) { opacity: 0; transform: translateY(16px); transition: opacity .8s var(--ease) var(--d, 0ms), transform .8s var(--ease) var(--d, 0ms); }
@@ -522,7 +534,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: .925rem; min-wid
 }
 @media print {
   body > *:not(.modal), .modal-backdrop, .modal-head, .modal-foot { display: none !important; }
-  .modal { position: static; display: block !important; opacity: 1; padding: 0; } .modal-card { box-shadow: none; max-height: none; width: 100%; transform: none; } .modal-body { padding: 0; } .cert { border-width: 3px; }
+  .modal { position: static; display: block !important; opacity: 1; padding: 0; } .modal-card { box-shadow: none; max-height: none; width: 100%; transform: none; } .modal-body { padding: 0; } .cert { width: 100%; max-width: 268mm; margin-inline: auto; border-width: 3px; break-inside: avoid; page-break-inside: avoid; }
   @page { size: A4 landscape; margin: 10mm; }
 }
 

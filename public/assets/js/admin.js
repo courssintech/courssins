@@ -14,6 +14,9 @@ const E = {
   students: { g: 'People', min: T, t: 'Students', table: 'profiles', ic: 'users', filter: (q) => q.eq('role', 'student'), order: ['created_at', false], create: false, edit: false, del: false,
     cols: [['full_name', 'Name'], ['email', 'Email'], ['interest', 'Programme'], ['created_at', 'Joined']],
     fields: [{ k: 'full_name', l: 'Full name', req: 1 }, { k: 'interest', l: 'Programme of interest' }] },
+  course_tutor_requests: { g: 'People', min: A, t: 'Course tutor requests', table: 'course_tutor_requests', ic: 'mail', order: ['created_at', false], create: false, del: false, editLabel: 'Update status',
+    cols: [['full_name', 'Name'], ['email', 'Email'], ['whatsapp', 'WhatsApp'], ['preferred_course', 'Preferred course'], ['status', 'Status'], ['created_at', 'Received']],
+    fields: [{ k: 'full_name', l: 'Full name', ro: 1 }, { k: 'email', l: 'Email', ro: 1 }, { k: 'whatsapp', l: 'WhatsApp', ro: 1 }, { k: 'preferred_course', l: 'Preferred course', ro: 1 }, { k: 'status', l: 'Request status', type: 'select', opts: ['new', 'contacted', 'closed'], req: 1 }, { k: 'created_at', l: 'Received', ro: 1 }] },
   users: { g: 'People', min: SU, t: 'Users', table: 'profiles', ic: 'users', order: ['created_at', false], create: false, del: false,
     cols: [['full_name', 'Name'], ['email', 'Email'], ['role', 'Role'], ['is_active', 'Active'], ['created_at', 'Joined']],
     fields: [{ k: 'full_name', l: 'Full name', ro: 1 }, { k: 'email', l: 'Email', ro: 1 }, { k: 'phone', l: 'Phone' }, { k: 'address', l: 'Address' }, { k: 'avatar_url', l: 'Profile photo', type: 'image' }, { k: 'role', l: 'Role', type: 'select', opts: ['student', 'tutor', 'event_manager', 'admin', 'super_admin'], req: 1, help: 'Event managers can only verify tickets for events assigned by an administrator.' }] },
@@ -159,6 +162,7 @@ if (!configured) {
     links.push('<div class="side-label">System management</div>');
     allowed.filter(([, entity]) => entity.g === 'System management').forEach(([key, entity]) => links.push(navButton(key, entity.t, entity.ic)));
     links.push(navButton('analytics', 'System analytics', 'chart'), navButton('ai-config', 'AI configuration', 'sparkle'), navButton('ai-usage', 'AI usage monitoring', 'chart'));
+    links.push(navButton('homepage-videos', 'Homepage videos', 'video'));
     if (myRank >= 3) links.push(navButton('site', 'Platform settings', 'settings'));
   }
   links.push('<div class="side-label">Account</div>', navButton('my-notifications', 'My notifications', 'bell'));
@@ -660,20 +664,10 @@ if (!configured) {
 
   const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o) ?? '';
   const put = (o, p, v) => { const ks = p.split('.'); ks.slice(0, -1).reduce((a, k) => (a[k] ||= {}), o)[ks.at(-1)] = v; };
-  async function site() {
-    const S = await getSettings();
+  async function homepageVideoManager({ standalone = false } = {}) {
     const { data: homepageVideoRows, error: homepageVideosError } = await supabase.from('homepage_videos').select('id,title,video_url,media_path,published,position').order('position');
     if (homepageVideosError) console.warn('[courssins] Homepage video list unavailable:', homepageVideosError.code || 'request_failed');
-    $('panel').innerHTML = `<p class="muted" style="margin-bottom:16px;max-width:70ch">Edit what visitors see on the homepage, footer and certificates. Changes are live as soon as you save.</p>` + SITE_SPEC.map((sec) => {
-      const cur = S[sec.key] || (sec.key === 'certificate' ? { organisation: 'Courssins Technology Institute', signatory_name: 'Abdulmannan Sulayman', signatory: 'Director of Studies' } : {});
-      let inner = '';
-      if (sec.rows) inner = `<div class="table-wrap"><table class="data"><thead><tr><th>Number</th><th>Suffix</th><th>Label</th></tr></thead><tbody>${[0, 1, 2, 3].map((i) => `<tr>${sec.rows.map((k) => `<td><input class="input" style="height:44px" data-k="${i}.${k}" value="${esc(cur[i]?.[k] ?? '')}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-      else inner = sec.fields.map(([k, l, t]) => `<div class="field"><label>${l}</label>${t === 'textarea' ? `<textarea class="input" data-k="${k}">${esc(get(cur, k))}</textarea>` : t === 'image' ? `<div style="display:flex;gap:8px"><input class="input" data-k="${k}" value="${esc(get(cur, k))}" placeholder="Upload a signature image" readonly><label class="btn btn-ghost" style="flex:none;height:54px">${icon('upload', '', 18)}Upload<input type="file" hidden data-setting-image="${k}" accept="image/*"></label></div>` : `<input class="input" data-k="${k}" value="${esc(get(cur, k))}">`}</div>`).join('') + (sec.json ? `<div class="field"><label>Cards (JSON)</label><textarea class="input" data-json="${sec.json}" style="min-height:220px;font-family:monospace;font-size:.85rem">${esc(JSON.stringify(cur[sec.json] || [], null, 2))}</textarea><span class="hint">Each card: icon, title, text${sec.key === 'why' ? ', href, cta' : ''}. Set "highlight": true or "active": true on the card that should be lime.</span></div>` : '');
-      return `<form class="panel" data-sec="${sec.key}" novalidate><h2>${sec.title}</h2>${inner}<button class="btn btn-dark" type="submit">Save ${sec.title.toLowerCase().split(' ')[0]}</button></form>`;
-    }).join('');
-    const hero = S.hero || {};
-    const heroImages = Array.isArray(hero.images) ? hero.images : hero.image_url ? [hero.image_url] : [];
-    $('panel').insertAdjacentHTML('beforeend', `<form class="panel" id="heroSlidesForm"><h2>Hero banner slides</h2><div class="field"><label for="heroSlides">Slide image URLs, one per line</label><textarea class="input" id="heroSlides" style="min-height:120px">${esc(heroImages.join('\n'))}</textarea></div><div class="field"><label class="btn btn-ghost" style="width:max-content">${icon('upload', '', 16)}Upload images<input type="file" id="heroSlideUpload" accept="image/*" multiple hidden></label><span class="hint">Images are uploaded to the public media bucket and rotate in the homepage banner.</span></div><button class="btn btn-dark" type="submit">Save banner slides</button></form>`);
+    if (standalone) $('panel').innerHTML = '<p class="muted" style="margin-bottom:16px;max-width:70ch">Add MP4 uploads or supported video links, then choose which items appear on the homepage.</p>';
     const homeVideoRow = (item = {}) => `<div class="list-item homepage-video-row" data-home-video-row data-home-video-path="${esc(item.media_path || '')}">
       <div class="grow"><div class="field"><label>Video title</label><input class="input" maxlength="120" data-home-video-title value="${esc(item.title || '')}"></div>
       <div class="field"><label>MP4 or supported video URL</label><input class="input" type="url" maxlength="2048" data-home-video-url value="${esc(item.video_url || '')}" placeholder="https://..."></div>
@@ -681,39 +675,9 @@ if (!configured) {
       <label class="check"><input type="checkbox" data-home-video-published ${item.published ? 'checked' : ''}> Published on homepage</label></div></div>
       <button class="btn btn-outline btn-sm" type="button" data-home-video-remove aria-label="Remove video">Remove</button></div>`;
     $('panel').insertAdjacentHTML('beforeend', `${homepageVideosError ? '<div class="alert err">Homepage video management is unavailable. Apply the homepage video publishing migration, then reload this page.</div>' : ''}
-      <form class="panel" id="homepageVideosForm"><h2>Homepage videos and updates</h2><p class="muted">Publish up to 12 items; all published items appear on the homepage. Supports MP4 uploads, YouTube, Instagram, Facebook, TikTok, X, and Vimeo HTTPS URLs.</p>
+      <form class="panel" id="homepageVideosForm"><h2>Homepage videos and updates</h2><p class="muted">Publish up to 12 items; all published items appear on the homepage. Supports MP4 uploads, YouTube, Instagram, Facebook, TikTok, X, and Vimeo HTTPS URLs. MP4 uploads are capped at 500 MB and may be further limited by your Supabase project settings.</p>
       <div id="homepageVideoRows">${(homepageVideoRows || []).map(homeVideoRow).join('')}</div>
       <div class="btn-row"><button class="btn btn-outline" type="button" id="homepageVideoAdd" ${homepageVideosError ? 'disabled' : ''}>Add video</button><button class="btn btn-dark" type="submit" ${homepageVideosError ? 'disabled' : ''}>Save homepage videos</button></div></form>`);
-    const homeSections = [
-      ['stats', 'Statistics'], ['talent', 'How we teach'], ['why', 'Why Courssins'], ['courses', 'Featured courses'], ['videos', 'Videos and updates'],
-      ['tutors', 'Tutors'], ['testimonials', 'Testimonials'], ['blog', 'Latest articles'], ['membership', 'Newsletter'],
-    ];
-    const sectionValues = new Map((Array.isArray(S.home_sections) ? S.home_sections : []).map((item) => [item.key, item]));
-    $('panel').insertAdjacentHTML('beforeend', `<form class="panel" id="homeSectionsForm"><h2>Homepage sections</h2><div class="table-wrap"><table class="data"><thead><tr><th>Section</th><th>Visible</th><th>Order</th></tr></thead><tbody>${homeSections.map(([key, label], index) => {
-      const value = sectionValues.get(key) || { visible: true, order: index };
-      return `<tr><td>${label}</td><td><input type="checkbox" data-section-visible="${key}" ${value.visible !== false ? 'checked' : ''} aria-label="Show ${label}"></td><td><input class="input" type="number" min="0" max="99" data-section-order="${key}" value="${Number.isFinite(Number(value.order)) ? Number(value.order) : index}" aria-label="Order for ${label}"></td></tr>`;
-    }).join('')}</tbody></table></div><button class="btn btn-dark" type="submit">Save homepage sections</button></form>`);
-
-    $('heroSlidesForm').addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const btn = ev.currentTarget.querySelector('button[type="submit"]');
-      setBusy(btn, true, 'Uploading and saving');
-      const urls = $('heroSlides').value.split('\n').map((url) => url.trim()).filter(Boolean);
-      for (const file of $('heroSlideUpload').files) {
-        if (file.size > 10 * 1024 * 1024) { setBusy(btn, false); return toast(`${file.name} exceeds the 10 MB image limit.`, 'err'); }
-        const path = `homepage/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`;
-        const { error: uploadError } = await supabase.storage.from('media').upload(path, file, { upsert: false, contentType: file.type });
-        if (uploadError) { setBusy(btn, false); return toast(`Image upload failed: ${uploadError.message}`, 'err'); }
-        urls.push(supabase.storage.from('media').getPublicUrl(path).data.publicUrl);
-      }
-      const images = [...new Set(urls)];
-      const value = { ...(S.hero || {}), images, image_url: images[0] || '' };
-      const { error } = await supabase.from('settings').upsert({ key: 'hero', value, updated_at: new Date().toISOString() });
-      setBusy(btn, false);
-      if (error) toast(error.message, 'err');
-      else { S.hero = value; toast('Hero slides saved', 'ok'); }
-    });
-
     const homeVideoRows = $('homepageVideoRows');
     homeVideoRows.addEventListener('input', (event) => {
       if (event.target.matches('[data-home-video-url]')) event.target.closest('[data-home-video-row]').dataset.homeVideoPath = '';
@@ -742,7 +706,7 @@ if (!configured) {
       const { error: uploadError } = await videoStorage.upload(path, file, { upsert: false, contentType: 'video/mp4' });
       if (uploadError) {
         console.warn('[courssins] Homepage video upload failed:', uploadError.code || 'request_failed');
-        return toast('Video upload failed. Please try again.', 'err');
+        return toast('Video upload failed. Check the Supabase project upload limit and try again.', 'err');
       }
       const row = input.closest('[data-home-video-row]');
       row.querySelector('[data-home-video-url]').value = videoStorage.getPublicUrl(path).data.publicUrl;
@@ -768,9 +732,52 @@ if (!configured) {
       setBusy(button, false);
       if (saveError) {
         console.warn('[courssins] Homepage video save failed:', saveError.code || 'request_failed');
-        return toast('Homepage videos could not be saved. Check each link and try again.', 'err');
+        return toast('Save failed. Confirm the homepage-video migration is applied and your account has Admin access.', 'err');
       }
       toast('Homepage videos saved', 'ok');
+    });
+  }
+  async function site() {
+    const S = await getSettings();
+    $('panel').innerHTML = `<p class="muted" style="margin-bottom:16px;max-width:70ch">Edit what visitors see on the homepage, footer and certificates. Changes are live as soon as you save.</p>` + SITE_SPEC.map((sec) => {
+      const cur = S[sec.key] || (sec.key === 'certificate' ? { organisation: 'Courssins Technology Institute', signatory_name: 'Abdulmannan Sulayman', signatory: 'Director of Studies' } : {});
+      let inner = '';
+      if (sec.rows) inner = `<div class="table-wrap"><table class="data"><thead><tr><th>Number</th><th>Suffix</th><th>Label</th></tr></thead><tbody>${[0, 1, 2, 3].map((i) => `<tr>${sec.rows.map((k) => `<td><input class="input" style="height:44px" data-k="${i}.${k}" value="${esc(cur[i]?.[k] ?? '')}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      else inner = sec.fields.map(([k, l, t]) => `<div class="field"><label>${l}</label>${t === 'textarea' ? `<textarea class="input" data-k="${k}">${esc(get(cur, k))}</textarea>` : t === 'image' ? `<div style="display:flex;gap:8px"><input class="input" data-k="${k}" value="${esc(get(cur, k))}" placeholder="Upload a signature image" readonly><label class="btn btn-ghost" style="flex:none;height:54px">${icon('upload', '', 18)}Upload<input type="file" hidden data-setting-image="${k}" accept="image/*"></label></div>` : `<input class="input" data-k="${k}" value="${esc(get(cur, k))}">`}</div>`).join('') + (sec.json ? `<div class="field"><label>Cards (JSON)</label><textarea class="input" data-json="${sec.json}" style="min-height:220px;font-family:monospace;font-size:.85rem">${esc(JSON.stringify(cur[sec.json] || [], null, 2))}</textarea><span class="hint">Each card: icon, title, text${sec.key === 'why' ? ', href, cta' : ''}. Set "highlight": true or "active": true on the card that should be lime.</span></div>` : '');
+      return `<form class="panel" data-sec="${sec.key}" novalidate><h2>${sec.title}</h2>${inner}<button class="btn btn-dark" type="submit">Save ${sec.title.toLowerCase().split(' ')[0]}</button></form>`;
+    }).join('');
+    const hero = S.hero || {};
+    const heroImages = Array.isArray(hero.images) ? hero.images : hero.image_url ? [hero.image_url] : [];
+    $('panel').insertAdjacentHTML('beforeend', `<form class="panel" id="heroSlidesForm"><h2>Hero banner slides</h2><div class="field"><label for="heroSlides">Slide image URLs, one per line</label><textarea class="input" id="heroSlides" style="min-height:120px">${esc(heroImages.join('\n'))}</textarea></div><div class="field"><label class="btn btn-ghost" style="width:max-content">${icon('upload', '', 16)}Upload images<input type="file" id="heroSlideUpload" accept="image/*" multiple hidden></label><span class="hint">Images are uploaded to the public media bucket and rotate in the homepage banner.</span></div><button class="btn btn-dark" type="submit">Save banner slides</button></form>`);
+    await homepageVideoManager();
+    const homeSections = [
+      ['stats', 'Statistics'], ['talent', 'How we teach'], ['why', 'Why Courssins'], ['courses', 'Featured courses'], ['tutor-request', 'Request a course tutor'], ['videos', 'Videos and updates'],
+      ['tutors', 'Tutors'], ['testimonials', 'Testimonials'], ['blog', 'Latest articles'], ['membership', 'Newsletter'],
+    ];
+    const sectionValues = new Map((Array.isArray(S.home_sections) ? S.home_sections : []).map((item) => [item.key, item]));
+    $('panel').insertAdjacentHTML('beforeend', `<form class="panel" id="homeSectionsForm"><h2>Homepage sections</h2><div class="table-wrap"><table class="data"><thead><tr><th>Section</th><th>Visible</th><th>Order</th></tr></thead><tbody>${homeSections.map(([key, label], index) => {
+      const value = sectionValues.get(key) || { visible: true, order: index };
+      return `<tr><td>${label}</td><td><input type="checkbox" data-section-visible="${key}" ${value.visible !== false ? 'checked' : ''} aria-label="Show ${label}"></td><td><input class="input" type="number" min="0" max="99" data-section-order="${key}" value="${Number.isFinite(Number(value.order)) ? Number(value.order) : index}" aria-label="Order for ${label}"></td></tr>`;
+    }).join('')}</tbody></table></div><button class="btn btn-dark" type="submit">Save homepage sections</button></form>`);
+
+    $('heroSlidesForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const btn = ev.currentTarget.querySelector('button[type="submit"]');
+      setBusy(btn, true, 'Uploading and saving');
+      const urls = $('heroSlides').value.split('\n').map((url) => url.trim()).filter(Boolean);
+      for (const file of $('heroSlideUpload').files) {
+        if (file.size > 10 * 1024 * 1024) { setBusy(btn, false); return toast(`${file.name} exceeds the 10 MB image limit.`, 'err'); }
+        const path = `homepage/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, '_')}`;
+        const { error: uploadError } = await supabase.storage.from('media').upload(path, file, { upsert: false, contentType: file.type });
+        if (uploadError) { setBusy(btn, false); return toast(`Image upload failed: ${uploadError.message}`, 'err'); }
+        urls.push(supabase.storage.from('media').getPublicUrl(path).data.publicUrl);
+      }
+      const images = [...new Set(urls)];
+      const value = { ...(S.hero || {}), images, image_url: images[0] || '' };
+      const { error } = await supabase.from('settings').upsert({ key: 'hero', value, updated_at: new Date().toISOString() });
+      setBusy(btn, false);
+      if (error) toast(error.message, 'err');
+      else { S.hero = value; toast('Hero slides saved', 'ok'); }
     });
 
     $('homeSectionsForm').addEventListener('submit', async (ev) => {
@@ -1317,16 +1324,17 @@ if (!configured) {
     const notificationsView = v === 'my-notifications';
     const communityView = v === 'community-view' && me.role === T;
     const rolesView = v === 'roles' && myRank >= 3;
+    const homepageVideosView = v === 'homepage-videos' && myRank >= 2;
     const aiConfigView = v === 'ai-config' && myRank >= 2;
     const aiUsageView = v === 'ai-usage' && myRank >= 2;
     const analyticsView = v === 'analytics' && myRank >= 2;
-    if (v !== 'dash' && v !== 'site' && !profileView && !builderView && !notificationsView && !communityView && !rolesView && !aiConfigView && !aiUsageView && !analyticsView && !allowed.find(([k]) => k === v)) v = 'dash';
+    if (v !== 'dash' && v !== 'site' && !profileView && !builderView && !notificationsView && !communityView && !rolesView && !homepageVideosView && !aiConfigView && !aiUsageView && !analyticsView && !allowed.find(([k]) => k === v)) v = 'dash';
     if (v === 'site' && myRank < 3) v = 'dash';
     activeAdminView = v;
     document.querySelectorAll('[data-v]').forEach((b) => b.classList?.contains('side-link') && b.setAttribute('aria-current', b.dataset.v === v));
-    $('panelTitle').textContent = v === 'dash' ? 'Dashboard' : v === 'site' ? 'Platform settings' : analyticsView ? 'System analytics' : rolesView ? 'Roles and permissions' : profileView ? 'My tutor profile' : builderView ? 'Course builder' : notificationsView ? 'My notifications' : communityView ? 'Community groups' : aiConfigView ? 'AI configuration' : aiUsageView ? 'AI usage monitoring' : E[v].t; toggle(false);
+    $('panelTitle').textContent = v === 'dash' ? 'Dashboard' : v === 'site' ? 'Platform settings' : homepageVideosView ? 'Homepage videos' : analyticsView ? 'System analytics' : rolesView ? 'Roles and permissions' : profileView ? 'My tutor profile' : builderView ? 'Course builder' : notificationsView ? 'My notifications' : communityView ? 'Community groups' : aiConfigView ? 'AI configuration' : aiUsageView ? 'AI usage monitoring' : E[v].t; toggle(false);
     history.replaceState(null, '', `#${v}`);
-    try { await (v === 'dash' ? dash() : v === 'site' ? site() : analyticsView ? analytics() : rolesView ? roleManagement() : profileView ? tutorProfile() : builderView ? courseBuilder() : notificationsView ? myNotifications() : communityView ? communityBrowse() : aiConfigView ? aiConfiguration() : aiUsageView ? aiUsage() : list(v)); } catch (er) {
+    try { await (v === 'dash' ? dash() : v === 'site' ? site() : homepageVideosView ? homepageVideoManager({ standalone: true }) : analyticsView ? analytics() : rolesView ? roleManagement() : profileView ? tutorProfile() : builderView ? courseBuilder() : notificationsView ? myNotifications() : communityView ? communityBrowse() : aiConfigView ? aiConfiguration() : aiUsageView ? aiUsage() : list(v)); } catch (er) {
       console.error(er);
       $('panel').innerHTML = aiConfigView || aiUsageView
         ? empty('AI gateway unavailable', 'Check that the groq-ai Edge Function is deployed and allows this site origin, then try again.')
