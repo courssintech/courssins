@@ -103,7 +103,7 @@ if (!configured) {
             if (quiz.is_final) return location.assign('dashboard.html#certificates');
             const { data: finalQuiz } = await supabase.from('exams').select('id,title,is_final,module_id').eq('course_id', lesson.course_id).eq('is_final', true).eq('published', true).maybeSingle();
             if (finalQuiz) return startQuiz(finalQuiz, null);
-            location.assign('dashboard.html#quizzes');
+            location.assign('dashboard.html#exams');
           });
           root.querySelector('#retakeQuiz')?.addEventListener('click', () => startQuiz(quiz, nextLesson));
         };

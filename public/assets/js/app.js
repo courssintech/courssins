@@ -123,6 +123,36 @@ function initHeader() {
   addEventListener('resize', () => { if (innerWidth > 960) setOpen(false); });
   header.querySelectorAll('[data-signout]').forEach((b) => b.addEventListener('click', signOut));
 }
+async function initPageBanner() {
+  if (['index', 'admin', 'dashboard', 'event-manager', 'learn'].includes(here)) return;
+  const main = document.querySelector('main');
+  if (!main) return;
+  const banner = document.createElement('div');
+  banner.className = 'page-banner';
+  banner.setAttribute('aria-hidden', 'true');
+  main.prepend(banner);
+  const hero = await getSetting('hero');
+  const sources = [...(Array.isArray(hero?.images) ? hero.images : []), hero?.image_url]
+    .filter((source) => typeof source === 'string' && source.trim());
+  const slides = [...new Set(sources.map((source) => {
+    try {
+      const url = new URL(source.trim(), location.href);
+      return url.protocol === 'https:' || url.origin === location.origin ? url.href : '';
+    } catch {
+      return '';
+    }
+  }).filter(Boolean))].slice(0, 8);
+  if (!slides.length) slides.push(new URL('assets/images/hero.svg', location.href).href);
+  banner.innerHTML = slides.map((source, index) => `<img${index === 0 ? ' class="is-active" fetchpriority="high"' : ' loading="lazy"'} src="${esc(source)}" alt="" decoding="async">`).join('');
+  const images = [...banner.querySelectorAll('img')];
+  if (images.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let activeIndex = 0;
+  setInterval(() => {
+    images[activeIndex].classList.remove('is-active');
+    activeIndex = (activeIndex + 1) % images.length;
+    images[activeIndex].classList.add('is-active');
+  }, 6000);
+}
 async function authState() {
   if (!configured) return;
   const s = await getSession(); if (!s) return;
@@ -278,7 +308,7 @@ function pageTransitions() {
 async function boot() {
   await Promise.all([inject('site-header', 'components/header.html'), inject('site-footer', 'components/footer.html')]);
   initInstallExperience();
-  initHeader(); authState(); initFooter(); bindNewsletter(); initFx(); pageTransitions();
+  initHeader(); void initPageBanner(); authState(); initFooter(); bindNewsletter(); initFx(); pageTransitions();
   document.querySelectorAll('[data-year]').forEach((e) => (e.textContent = new Date().getFullYear()));
   requestAnimationFrame(() => document.body.classList.add('is-ready'));
   if (['index','about','courses','course','tutors','tutor','library','blog','article'].includes(here)) setTimeout(() => showCampaigns().catch(() => {}), 3500);

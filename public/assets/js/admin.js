@@ -14,9 +14,9 @@ const E = {
   students: { g: 'People', min: T, t: 'Students', table: 'profiles', ic: 'users', filter: (q) => q.eq('role', 'student'), order: ['created_at', false], create: false, edit: false, del: false,
     cols: [['full_name', 'Name'], ['email', 'Email'], ['interest', 'Programme'], ['created_at', 'Joined']],
     fields: [{ k: 'full_name', l: 'Full name', req: 1 }, { k: 'interest', l: 'Programme of interest' }] },
-  course_tutor_requests: { g: 'People', min: A, t: 'Course tutor requests', table: 'course_tutor_requests', ic: 'mail', order: ['created_at', false], create: false, del: false, editLabel: 'Update status',
-    cols: [['full_name', 'Name'], ['email', 'Email'], ['whatsapp', 'WhatsApp'], ['preferred_course', 'Preferred course'], ['status', 'Status'], ['created_at', 'Received']],
-    fields: [{ k: 'full_name', l: 'Full name', ro: 1 }, { k: 'email', l: 'Email', ro: 1 }, { k: 'whatsapp', l: 'WhatsApp', ro: 1 }, { k: 'preferred_course', l: 'Preferred course', ro: 1 }, { k: 'status', l: 'Request status', type: 'select', opts: ['new', 'contacted', 'closed'], req: 1 }, { k: 'created_at', l: 'Received', ro: 1 }] },
+  tutor_applications: { g: 'People', min: A, t: 'Instructor applications', table: 'tutor_applications', ic: 'user', order: ['created_at', false], create: false, del: false, editLabel: 'Review application',
+    cols: [['full_name', 'Name'], ['email', 'Email'], ['whatsapp', 'WhatsApp'], ['preferred_courses', 'Preferred areas'], ['status', 'Status'], ['created_at', 'Received']],
+    fields: [{ k: 'full_name', l: 'Full name', ro: 1 }, { k: 'email', l: 'Email', ro: 1 }, { k: 'whatsapp', l: 'WhatsApp', ro: 1 }, { k: 'preferred_courses', l: 'Preferred courses and tech skills', type: 'lines', ro: 1 }, { k: 'qualifications', l: 'Qualifications and relevant experience', type: 'textarea', ro: 1 }, { k: 'status', l: 'Application status', type: 'select', opts: ['new', 'reviewing', 'shortlisted', 'accepted', 'declined'], req: 1 }, { k: 'created_at', l: 'Received', ro: 1 }] },
   users: { g: 'People', min: SU, t: 'Users', table: 'profiles', ic: 'users', order: ['created_at', false], create: false, del: false,
     cols: [['full_name', 'Name'], ['email', 'Email'], ['role', 'Role'], ['is_active', 'Active'], ['created_at', 'Joined']],
     fields: [{ k: 'full_name', l: 'Full name', ro: 1 }, { k: 'email', l: 'Email', ro: 1 }, { k: 'phone', l: 'Phone' }, { k: 'address', l: 'Address' }, { k: 'avatar_url', l: 'Profile photo', type: 'image' }, { k: 'role', l: 'Role', type: 'select', opts: ['student', 'tutor', 'event_manager', 'admin', 'super_admin'], req: 1, help: 'Event managers can only verify tickets for events assigned by an administrator.' }] },
@@ -47,7 +47,7 @@ const E = {
     fields: [{k:'title',l:'Group name',req:1},{k:'description',l:'Description',type:'textarea'},{k:'category',l:'Category',def:'General'},{k:'platform',l:'Platform',type:'select',opts:['whatsapp','telegram'],req:1},{k:'invite_url',l:'Invitation URL (HTTPS)',req:1},{k:'image_url',l:'Image URL (optional)'},{k:'course_id',l:'Course restriction (blank for everyone)',type:'ref',ref:['courses','title'],opt:1},{k:'is_active',l:'Active',type:'check',def:true},{k:'sort_order',l:'Display order',type:'number',def:0}] },
   event_managers: { g: 'Events', min: SU, t: 'Event manager assignments', table: 'event_manager_assignments', ic: 'calendar', order: ['assigned_at', false], create: true, edit: false, del: true,
     cols: [['event_id','Event'],['user_id','Event manager'],['assigned_at','Assigned']],
-    fields: [{k:'event_id',l:'Event',type:'ref',ref:['events','title'],req:1},{k:'user_id',l:'Event manager',type:'ref',ref:['profiles','full_name'],req:1},{k:'assigned_by',l:'Assigned by',ro:1}] },
+    fields: [{k:'event_id',l:'Event',type:'ref',ref:['events','title'],req:1},{k:'user_id',l:'Event manager',type:'ref',ref:['profiles','full_name'],refFilter:[['role','event_manager'],['is_active',true]],req:1},{k:'assigned_by',l:'Assigned by',ro:1}] },
   reviews: { g: 'Content', min: A, t: 'Course reviews', table: 'course_reviews', ic: 'star', order: ['created_at', false],
     cols: [['name', 'Student'], ['course_id', 'Course'], ['rating', 'Rating'], ['approved', 'Homepage approved', boolCol], ['created_at', 'Date']],
     fields: [{ k: 'name', l: 'Student name', ro: 1 }, { k: 'course_id', l: 'Course', type: 'ref', ref: ['courses', 'title'], ro: 1 }, { k: 'rating', l: 'Rating', type: 'number', ro: 1 }, { k: 'comment', l: 'Review', type: 'textarea', ro: 1 }, { k: 'approved', l: 'Approved for public display', type: 'check' }] },
@@ -207,7 +207,8 @@ if (!configured) {
     return (assignedCourseIdsCache = [...new Set((assignments || []).map((assignment) => assignment.course_id))]);
   }
   async function refMap(table, label, filter) {
-    const key = `${table}.${label}.${filter ? filter.join(':') : ''}`; if (refCache[key]) return refCache[key];
+    const filters = Array.isArray(filter?.[0]) ? filter : filter ? [filter] : [];
+    const key = `${table}.${label}.${JSON.stringify(filters)}`; if (refCache[key]) return refCache[key];
     if (table === 'profiles' && me.role === 'tutor') {
       const { data: students } = await supabase.rpc('get_my_course_students');
       return (refCache[key] = Object.fromEntries((students || []).map((student) => [student.student_id, student.full_name || '(unnamed)'])));
@@ -219,7 +220,7 @@ if (!configured) {
       return (refCache[key] = Object.fromEntries((courses || []).map((course) => [course.id, course[label] || '(unnamed)'])));
     }
     let query = supabase.from(table).select(`id,${label}`).limit(1000);
-    if (filter) query = query.eq(filter[0], filter[1]);
+    filters.forEach(([column, value]) => { query = query.eq(column, value); });
     if (me.role === 'tutor' && ['course_modules', 'lessons', 'assignments', 'exams'].includes(table)) {
       const courseIds = await assignedCourseIds();
       if (!courseIds.length) return (refCache[key] = {});
@@ -751,7 +752,7 @@ if (!configured) {
     $('panel').insertAdjacentHTML('beforeend', `<form class="panel" id="heroSlidesForm"><h2>Hero banner slides</h2><div class="field"><label for="heroSlides">Slide image URLs, one per line</label><textarea class="input" id="heroSlides" style="min-height:120px">${esc(heroImages.join('\n'))}</textarea></div><div class="field"><label class="btn btn-ghost" style="width:max-content">${icon('upload', '', 16)}Upload images<input type="file" id="heroSlideUpload" accept="image/*" multiple hidden></label><span class="hint">Images are uploaded to the public media bucket and rotate in the homepage banner.</span></div><button class="btn btn-dark" type="submit">Save banner slides</button></form>`);
     await homepageVideoManager();
     const homeSections = [
-      ['stats', 'Statistics'], ['talent', 'How we teach'], ['why', 'Why Courssins'], ['courses', 'Featured courses'], ['tutor-request', 'Request a course tutor'], ['videos', 'Videos and updates'],
+      ['stats', 'Statistics'], ['talent', 'How we teach'], ['why', 'Why Courssins'], ['courses', 'Featured courses'], ['tutor-request', 'Apply to teach'], ['videos', 'Videos and updates'],
       ['tutors', 'Tutors'], ['testimonials', 'Testimonials'], ['blog', 'Latest articles'], ['membership', 'Newsletter'],
     ];
     const sectionValues = new Map((Array.isArray(S.home_sections) ? S.home_sections : []).map((item) => [item.key, item]));

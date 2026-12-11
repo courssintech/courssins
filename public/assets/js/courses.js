@@ -1,9 +1,34 @@
 import { getCourses } from './api.js';
-import { courseCard, empty, esc } from './ui.js';
+import { courseCard, empty, esc, setMeta } from './ui.js';
+import { CONFIG } from './config.js';
 import { refresh } from './fx.js';
 
 const grid = document.getElementById('courseGrid'), filters = document.getElementById('courseFilters');
 const courses = await getCourses();
+const siteUrl = CONFIG.SITE_URL.replace(/\/+$/, '');
+const courseUrl = `${siteUrl}/courses`;
+const availableCourses = courses.filter((course) => course.is_active !== false);
+setMeta({
+  title: 'Online Tech Courses in Nigeria',
+  description: 'Explore practical online courses in web development, graphic design, UI/UX, data analysis, cybersecurity and more at Courssins Technology Institute.',
+  url: courseUrl,
+  jsonld: {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Online Technology Courses in Nigeria',
+    description: 'Practical technology and digital-skills courses from Courssins Technology Institute.',
+    url: courseUrl,
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: availableCourses.slice(0, 100).map((course, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        url: `${siteUrl}/course.html?id=${encodeURIComponent(course.slug)}`,
+        name: course.title,
+      })),
+    },
+  },
+});
 let cat = 'All';
 const cats = ['All', ...new Set(courses.map((c) => c.category).filter(Boolean))];
 filters.innerHTML = cats.map((c) => `<button class="pill" type="button" aria-pressed="${c === cat}" data-cat="${esc(c)}">${esc(c)}</button>`).join('') +

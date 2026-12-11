@@ -6,7 +6,7 @@ import { mountNotificationBell } from './messaging.js';
 import { requestGroqAi } from './ai.js';
 
 const $ = (id) => document.getElementById(id);
-const TABS = [['overview', 'Overview', 'home'], ['courses', 'My courses', 'book'], ['lessons', 'Lessons', 'play'], ['assignments', 'Assignments', 'file'], ['grade-history', 'Grade history', 'chart'], ['career', 'Projects and CV', 'award'], ['certificates', 'Certificates', 'award'], ['community', 'Community groups', 'users'], ['ai', 'AI learning assistant', 'sparkle'], ['library', 'Library', 'stack'], ['events', 'Events', 'calendar'], ['tickets', 'My event tickets', 'calendar'], ['payments', 'Payment history', 'card'], ['notifications', 'Notifications', 'bell'], ['settings', 'Account settings', 'settings']];
+const TABS = [['overview', 'Overview', 'home'], ['courses', 'My courses', 'book'], ['lessons', 'Lessons', 'play'], ['assignments', 'Assignments', 'file'], ['exams', 'Quizzes', 'quiz'], ['results', 'Academic history', 'chart'], ['grade-history', 'Grade history', 'chart'], ['career', 'Projects and CV', 'award'], ['certificates', 'Certificates', 'award'], ['community', 'Community groups', 'users'], ['ai', 'AI learning assistant', 'sparkle'], ['library', 'Library', 'stack'], ['events', 'Events', 'calendar'], ['tickets', 'My event tickets', 'calendar'], ['payments', 'Payment history', 'card'], ['notifications', 'Notifications', 'bell'], ['settings', 'Account settings', 'settings']];
 $('sideNav').innerHTML = TABS.map(([k, l, i]) => `<button class="side-link" type="button" data-tab="${k}" aria-label="${l}" title="${l}">${icon(i, '', 18)}<span class="side-link-label">${l}</span><span class="badge" data-badge="${k}" hidden style="margin-left:auto"></span></button>`).join('');
 $('signOutBtn').addEventListener('click', signOut);
 const side = $('sidebar'), scrim = $('scrim');
@@ -223,11 +223,14 @@ if (!configured) {
       ${S.certs.length ? `<div class="list">${S.certs.map((c) => `<div class="list-item"><div class="grow"><h3>${esc(c.course_title)}</h3><p class="muted" style="font-size:.9rem">${c.gpa == null ? 'GPA pending' : `GPA ${Number(c.gpa).toFixed(1)}`}${c.award_title ? ` · ${esc(c.award_title)}` : ''} · No. ${esc(c.certificate_number)} · completed ${fmtDate(c.completed_at)}</p></div><span class="badge ${c.status === 'valid' ? 'ok' : 'err'}">${c.status}</span><button class="btn btn-dark btn-sm" data-cert="${c.id}">View</button></div>`).join('')}</div>` : eligible.length ? '' : empty('No certificates yet', 'Complete every lesson, required assignment and examination in a course to earn its certificate. Projects affect GPA but are not required for certificate eligibility.')}`;
     },
     async library() {
-      const { data } = await supabase.from('library').select('*').eq('published', true).order('created_at', { ascending: false });
-      return data?.length ? `<div class="list">${data.map((l) => `<div class="list-item"><div class="grow"><h3>${esc(l.title)}</h3><p class="muted" style="font-size:.9rem">${esc(l.description)}</p></div><span class="chip" style="text-transform:capitalize">${esc(l.type)}</span><a class="btn btn-dark btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open ${icon('external', '', 16)}</a></div>`).join('')}</div>` : empty('Library is empty', 'Resources will appear here.');
+      const { data, error } = await supabase.from('library').select('*').eq('published', true).order('created_at', { ascending: false });
+      if (error) return empty('Library unavailable', 'We could not load your learning resources. Please try again later.');
+      return data?.length ? `<div class="list">${data.map((l) => `<div class="list-item"><div class="grow"><h3>${esc(l.title)}</h3><p class="muted" style="font-size:.9rem">${esc(l.description)}</p></div><span class="chip" style="text-transform:capitalize">${esc(l.type)} · ${l.pricing === 'paid' ? money(l.price, l.currency) : 'Free'}${l.access === 'members' ? ' · members' : ''}</span><a class="btn btn-dark btn-sm" href="library-item.html?id=${encodeURIComponent(l.id)}">View resource ${icon('external', '', 16)}</a></div>`).join('')}</div>` : empty('Library is empty', 'Resources will appear here.');
     },
     async events() {
-      const { data } = await supabase.from('events').select('*').eq('published', true).order('starts_at');
+      const now = new Date().toISOString();
+      const { data, error } = await supabase.from('events').select('*').eq('published', true).or(`starts_at.is.null,starts_at.gte.${now}`).order('starts_at');
+      if (error) return empty('Events unavailable', 'We could not load upcoming events. Please try again later.');
       return data?.length ? `<div class="list">${data.map((e) => `<div class="list-item"><div class="grow"><h3>${esc(e.title)}</h3><p class="muted" style="font-size:.9rem">${fmtDate(e.starts_at, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}${e.location ? ` · ${esc(e.location)}` : ''}</p><p>${esc(e.description)}</p></div>${e.url ? `<a class="btn btn-outline btn-sm" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">Details</a>` : ''}<button class='btn btn-lime btn-sm' data-book-event="${e.id}">Book ticket</button></div>`).join('')}</div>` : empty('No upcoming events', 'Workshops and open days will be listed here.');
     },
     async tickets() {

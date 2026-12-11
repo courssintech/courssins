@@ -1,14 +1,54 @@
 import { supabase, configured } from './supabase.js';
 import { CONFIG } from './config.js';
-import { esc, money, toast, setBusy, empty } from './ui.js';
+import { esc, money, toast, setBusy, empty, setMeta } from './ui.js';
 
 const panel = document.getElementById('bookPanel');
 const id = new URLSearchParams(location.search).get('id');
-if (!configured || !id) panel.innerHTML = empty('Book unavailable', 'Open a valid library share link.');
+const siteUrl = CONFIG.SITE_URL.replace(/\/+$/, '');
+const itemUrl = id ? `${siteUrl}/library-item.html?id=${encodeURIComponent(id)}` : `${siteUrl}/library.html`;
+const absoluteUrl = (value) => {
+  if (!value) return '';
+  try {
+    const url = new URL(value, `${siteUrl}/`);
+    return url.protocol === 'https:' ? url.href : '';
+  } catch {
+    return '';
+  }
+};
+if (!configured || !id) {
+  setMeta({ title: 'Learning resource unavailable', description: 'Open a valid Courssins library resource link.', url: itemUrl, robots: 'noindex,follow' });
+  panel.innerHTML = empty('Book unavailable', 'Open a valid library share link.');
+}
 else {
   const { data: item, error } = await supabase.from('library').select('*').eq('id', id).eq('published', true).maybeSingle();
-  if (error || !item) panel.innerHTML = empty('Book unavailable', 'This library item may have been removed.');
+  if (error || !item) {
+    setMeta({ title: 'Learning resource unavailable', description: 'This Courssins library resource may have been removed.', url: itemUrl, robots: 'noindex,follow' });
+    panel.innerHTML = empty('Book unavailable', 'This library item may have been removed.');
+  }
   else {
+    const indexable = item.access === 'public' && item.pricing !== 'paid';
+    const description = String(item.description || `Explore ${item.title}, a Courssins Technology Institute learning resource.`).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+    const image = absoluteUrl(item.cover_url);
+    setMeta({
+      title: item.title,
+      description,
+      image,
+      url: itemUrl,
+      robots: indexable ? undefined : 'noindex,follow',
+      jsonld: indexable ? {
+        '@context': 'https://schema.org',
+        '@type': 'LearningResource',
+        name: item.title,
+        description,
+        url: itemUrl,
+        learningResourceType: item.type,
+        image: image || undefined,
+        dateCreated: item.created_at || undefined,
+        isAccessibleForFree: true,
+        inLanguage: 'en-NG',
+        provider: { '@type': 'Organization', name: 'Courssins Technology Institute' },
+      } : undefined,
+    });
     const { data: sessionResult } = await supabase.auth.getSession();
     const session = sessionResult?.session;
     let purchased = item.pricing !== 'paid' || Number(item.price) <= 0;
@@ -19,10 +59,9 @@ else {
     const pdf = Boolean(item.object_path) || /\.pdf(?:$|[?#])/i.test(item.url || '');
     let fullUrl = item.url || '';
     if (item.object_path && purchased) { const { data: signed } = await supabase.storage.from('library-files').createSignedUrl(item.object_path, 1800); fullUrl = signed?.signedUrl || ''; }
-    document.title = `${item.title} | Courssins Library`;
     document.getElementById('bookTitle').textContent = item.title;
     document.getElementById('bookDescription').textContent = item.description || '';
-    const shareUrl = location.href;
+    const shareUrl = itemUrl;
     panel.innerHTML = `<div class="tools"><div class="grow"><span class="chip">${item.pricing === 'paid' ? money(item.price, item.currency) : 'Free'} · ${esc(item.type)}</span></div><button class="btn btn-outline btn-sm" id="shareBook">Copy share link</button></div><p class="muted">Share this page URL with readers. ${pdf ? 'The preview below shows up to the first six pages.' : ''}</p>${pdf ? '<div id="pdfPreview" class="list" style="margin-top:18px"></div>' : item.cover_url ? `<img src="${esc(item.cover_url)}" alt="${esc(item.title)} cover" style="max-width:240px;margin:18px auto;border-radius:12px">` : ''}<div id="bookAction" class="btn-row" style="margin-top:20px"></div>`;
     document.getElementById('shareBook').addEventListener('click', async () => { try { await navigator.clipboard.writeText(shareUrl); toast('Share link copied', 'ok'); } catch { toast(shareUrl, 'ok'); } });
     if (pdf && Array.isArray(item.preview_urls) && item.preview_urls.length) {

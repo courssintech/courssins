@@ -38,6 +38,7 @@ export function videoEmbed(value, title = 'Video') {
     if (['facebook.com', 'm.facebook.com', 'fb.watch'].includes(host)) {
       const isVideo = host === 'fb.watch'
         || /\/(?:videos|reel)\/\d+/.test(url.pathname)
+        || /^\/share\/(?:v|r)\/[^/]+/i.test(url.pathname)
         || (/^\/watch\/?$/.test(url.pathname) && url.searchParams.has('v'));
       return isVideo
         ? frame(`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url.href)}&show_text=false`)
@@ -129,7 +130,7 @@ export function toast(msg, type = 'info') {
   requestAnimationFrame(() => t.classList.add('in'));
   setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 4200);
 }
-export function setMeta({ title, description, image, url, type = 'website', jsonld } = {}) {
+export function setMeta({ title, description, image, url, type = 'website', robots, jsonld } = {}) {
   const full = title ? `${title} | Courssins Technology Institute` : document.title;
   document.title = full;
   const set = (sel, attr, val, mk) => { if (val == null) return; let el = document.head.querySelector(sel); if (!el) { el = document.createElement(mk.tag); Object.entries(mk.attrs).forEach(([k, v]) => el.setAttribute(k, v)); document.head.appendChild(el); } el.setAttribute(attr, val); };
@@ -137,7 +138,13 @@ export function setMeta({ title, description, image, url, type = 'website', json
   set('meta[property="og:title"]', 'content', full, { tag: 'meta', attrs: { property: 'og:title' } });
   set('meta[property="og:description"]', 'content', description, { tag: 'meta', attrs: { property: 'og:description' } });
   set('meta[property="og:type"]', 'content', type, { tag: 'meta', attrs: { property: 'og:type' } });
-  if (image) set('meta[property="og:image"]', 'content', image, { tag: 'meta', attrs: { property: 'og:image' } });
+  set('meta[name="twitter:title"]', 'content', full, { tag: 'meta', attrs: { name: 'twitter:title' } });
+  set('meta[name="twitter:description"]', 'content', description, { tag: 'meta', attrs: { name: 'twitter:description' } });
+  if (robots) set('meta[name="robots"]', 'content', robots, { tag: 'meta', attrs: { name: 'robots' } });
+  if (image) {
+    set('meta[property="og:image"]', 'content', image, { tag: 'meta', attrs: { property: 'og:image' } });
+    set('meta[name="twitter:image"]', 'content', image, { tag: 'meta', attrs: { name: 'twitter:image' } });
+  }
   if (url) { set('link[rel="canonical"]', 'href', url, { tag: 'link', attrs: { rel: 'canonical' } }); set('meta[property="og:url"]', 'content', url, { tag: 'meta', attrs: { property: 'og:url' } }); }
   if (jsonld) { let s = document.getElementById('jsonld-dyn'); if (!s) { s = document.createElement('script'); s.type = 'application/ld+json'; s.id = 'jsonld-dyn'; document.head.appendChild(s); } s.textContent = JSON.stringify(jsonld); }
 }

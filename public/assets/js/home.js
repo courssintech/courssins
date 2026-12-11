@@ -5,6 +5,20 @@ import { refresh } from './fx.js';
 import { carousel } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
+const COMMON_TUTOR_SKILLS = [
+  'Web Development',
+  'Software Engineering',
+  'Mobile App Development',
+  'Data Analysis',
+  'Artificial Intelligence and Machine Learning',
+  'Cybersecurity',
+  'Cloud Computing and DevOps',
+  'UI/UX Design',
+  'Digital Marketing',
+  'IT Support and Networking',
+  'Software Testing and Quality Assurance',
+  'Technical Writing',
+];
 const S = await getSettings();
 
 const h = S.hero || {};
@@ -48,45 +62,59 @@ if (m.text) $('memberText').textContent = m.text;
 refresh();
 
 const [courses, tutors, posts, testimonials, homepageVideos] = await Promise.all([getCourses(), getTutors(), getPosts(3), getTestimonials(), getHomepageVideos()]);
-const tutorRequestForm = $('courseTutorRequest');
-if (tutorRequestForm) {
-  const courseSelect = $('tutorRequestCourse');
-  const requestableCourses = courses.filter((course) => course.slug && course.title && course.published !== false);
-  courseSelect.innerHTML = `<option value="">Choose a course</option>${requestableCourses.map((course) => `<option value="${esc(course.slug)}">${esc(course.title)}${course.is_active === false ? ' (Coming soon)' : ''}</option>`).join('')}`;
-  if (!requestableCourses.length) courseSelect.disabled = true;
-  tutorRequestForm.addEventListener('submit', async (event) => {
+const tutorApplicationDialog = $('tutorApplicationDialog');
+const tutorApplicationForm = $('tutorApplicationForm');
+if (tutorApplicationDialog && tutorApplicationForm) {
+  const courseOptions = courses.filter((course) => course.slug && course.title && course.published !== false);
+  const courseTitles = new Set(courseOptions.map((course) => course.title.trim().toLowerCase()));
+  const tutorSkills = COMMON_TUTOR_SKILLS.filter((skill) => !courseTitles.has(skill.toLowerCase()));
+  const renderTutorOptions = (items) => items.map(({ value, label }) => `<label class="tutor-preference-option"><input type="checkbox" name="preferred_courses" value="${esc(value)}"><span>${esc(label)}</span></label>`).join('');
+  $('tutorApplicationOptions').innerHTML = `${courseOptions.length ? `<section class="tutor-preference-group"><h3>Courses on our website</h3><div class="tutor-preference-grid">${renderTutorOptions(courseOptions.map((course) => ({ value: `course:${course.slug}`, label: `${course.title}${course.is_active === false ? ' (Coming soon)' : ''}` })))}</div></section>` : ''}<section class="tutor-preference-group"><h3>Other common tech skills</h3><div class="tutor-preference-grid">${renderTutorOptions(tutorSkills.map((skill) => ({ value: `skill:${skill}`, label: skill })))}</div></section>`;
+  $('openTutorApplication').addEventListener('click', () => tutorApplicationDialog.showModal());
+  $('closeTutorApplication').addEventListener('click', () => tutorApplicationDialog.close());
+  tutorApplicationDialog.addEventListener('click', (event) => {
+    if (event.target === tutorApplicationDialog) tutorApplicationDialog.close();
+  });
+  tutorApplicationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const message = $('tutorRequestMessage');
-    const button = tutorRequestForm.querySelector('button[type="submit"]');
-    if (!configured || !supabase || !requestableCourses.length) {
+    const message = $('tutorApplicationMessage');
+    const button = tutorApplicationForm.querySelector('button[type="submit"]');
+    const preferredCourses = [...tutorApplicationForm.querySelectorAll('input[name="preferred_courses"]:checked')].map((input) => input.value);
+    if (!preferredCourses.length || preferredCourses.length > 12) {
       message.className = 'form-msg err';
-      message.textContent = 'Course requests are temporarily unavailable. Please try again later.';
+      message.textContent = 'Choose between 1 and 12 courses or tech skill areas.';
+      return;
+    }
+    if (!configured || !supabase) {
+      message.className = 'form-msg err';
+      message.textContent = 'Applications are temporarily unavailable. Please try again later.';
       return;
     }
     button.disabled = true;
     message.className = 'form-msg';
     message.textContent = '';
     try {
-      const { error } = await supabase.rpc('submit_course_tutor_request', {
-        p_full_name: $('tutorRequestName').value.trim(),
-        p_email: $('tutorRequestEmail').value.trim(),
-        p_whatsapp: $('tutorRequestWhatsApp').value.trim(),
-        p_course_slug: courseSelect.value,
-        p_contact_consent: $('tutorRequestConsent').checked,
+      const { error } = await supabase.rpc('submit_tutor_application', {
+        p_full_name: $('tutorApplicationName').value.trim(),
+        p_email: $('tutorApplicationEmail').value.trim(),
+        p_whatsapp: $('tutorApplicationWhatsApp').value.trim(),
+        p_preferred_courses: preferredCourses,
+        p_qualifications: $('tutorApplicationQualifications').value.trim(),
+        p_contact_consent: $('tutorApplicationConsent').checked,
       });
       if (error) {
-        console.warn('[courssins] Course tutor request failed:', error.code || 'request_failed');
+        console.warn('[courssins] Tutor application failed:', error.code || 'request_failed');
         message.className = 'form-msg err';
-        message.textContent = 'We could not submit your request right now. Please try again later.';
+        message.textContent = 'We could not submit your application right now. Please try again later.';
         return;
       }
-      tutorRequestForm.reset();
+      tutorApplicationForm.reset();
       message.className = 'form-msg ok';
-      message.textContent = 'Thanks! Your request has been sent to our team. We will contact you about the course.';
+      message.textContent = 'Thank you. Your instructor application has been received and will be reviewed by our team.';
     } catch {
-      console.warn('[courssins] Course tutor request failed: network_error');
+      console.warn('[courssins] Tutor application failed: network_error');
       message.className = 'form-msg err';
-      message.textContent = 'We could not submit your request right now. Please try again later.';
+      message.textContent = 'We could not submit your application right now. Please try again later.';
     } finally {
       button.disabled = false;
     }

@@ -1,10 +1,35 @@
 import { getLibrary } from './api.js';
-import { esc, icon, empty } from './ui.js';
+import { esc, icon, empty, setMeta } from './ui.js';
 import { getSession, configured } from './supabase.js';
+import { CONFIG } from './config.js';
 import { refresh } from './fx.js';
 
 const grid = document.getElementById('libGrid'), filters = document.getElementById('libFilters');
 const items = await getLibrary(); const loggedIn = configured ? !!(await getSession()) : true;
+const siteUrl = CONFIG.SITE_URL.replace(/\/+$/, '');
+const libraryUrl = `${siteUrl}/library`;
+const indexableItems = items.filter((item) => item.access === 'public' && item.pricing !== 'paid' && item.id);
+setMeta({
+  title: 'Digital Tech Learning Library in Nigeria',
+  description: 'Browse free technology books, guides and learning resources for web development, design, data analysis and cybersecurity.',
+  url: libraryUrl,
+  jsonld: {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Courssins Digital Learning Library',
+    description: 'Free public learning resources curated by Courssins Technology Institute.',
+    url: libraryUrl,
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: indexableItems.slice(0, 100).map((item, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        url: `${siteUrl}/library-item.html?id=${encodeURIComponent(item.id)}`,
+        name: item.title,
+      })),
+    },
+  },
+});
 const ICON = { book: 'book', pdf: 'file', material: 'stack', video: 'video', document: 'file' };
 const types = ['All', ...new Set(items.map((i) => i.type))]; let type = 'All';
 filters.innerHTML = types.map((t) => `<button class="pill" type="button" data-t="${esc(t)}" aria-pressed="${t === type}" style="text-transform:capitalize">${esc(t)}</button>`).join('') + `<div class="search">${icon('search', '', 18)}<input class="input" id="libSearch" type="search" placeholder="Search resources" aria-label="Search resources"></div>`;

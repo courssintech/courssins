@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { updateSitemap } from './generate-sitemap.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,3 +47,15 @@ export const CONFIG = {
 
 fs.writeFileSync(targetFile, configText, 'utf8');
 console.log(`Linked env values into ${path.relative(rootDir, targetFile)}`);
+
+try {
+  const count = await updateSitemap({
+    siteUrl: env.SITE_URL || 'https://courssin.com.ng',
+    supabaseUrl: env.SUPABASE_URL || 'https://ohkrwdmiqlkjcsnzbmma.supabase.co',
+    anonKey: env.SUPABASE_ANON_KEY || 'sb_publishable_kOMD5B_3EbxoCEeSEzXAug_rUnZfQ-2',
+    sitemapPath: path.join(rootDir, 'public', 'sitemap.xml'),
+  });
+  console.log(`Generated sitemap with ${count} public URLs`);
+} catch (error) {
+  console.warn(`Could not refresh sitemap; retaining the checked-in sitemap (${error.message})`);
+}
